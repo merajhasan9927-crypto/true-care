@@ -5,10 +5,11 @@ import ProtectedRoute from "./components/ProtectedRoute";
 import Home from "./pages/Home";
 import Auth from "./pages/Auth";
 import Dashboard from "./pages/Dashboard";
+// REPLACE THESE 3 LINES WITH YOUR EXACT FILENAMES FROM `ls src/pages`:
 import Diagnosis from "./pages/Diagnosis";
 import Emergency from "./pages/Emergency";
-import Appointments from "./pages/Appointments";
 import HealthRecords from "./pages/HealthRecords";
+import Appointments from "./pages/Appointments";
 import Profile from "./pages/Profile";
 import DoctorDashboard from "./pages/DoctorDashboard";
 import AdminDashboard from "./pages/AdminDashboard";
@@ -24,7 +25,6 @@ export default function App() {
               <Route path="/" element={<Home />} />
               <Route path="/login" element={<Auth />} />
 
-              {/* Authenticated Routes (All Roles) */}
               <Route
                 path="/dashboard"
                 element={
