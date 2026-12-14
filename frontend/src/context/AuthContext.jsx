@@ -18,7 +18,7 @@ export function AuthProvider({ children }) {
   const [dbUser, setDbUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  // Sign up with Email & Password (defaults strictly to "patient")
+  // Sign up with Email & Password (verifies optional staff access code on server)
   const signup = async (email, password, additionalData = {}) => {
     const cred = await createUserWithEmailAndPassword(auth, email, password);
 
@@ -28,6 +28,7 @@ export function AuthProvider({ children }) {
         "https://true-care-i4or.onrender.com/api/auth/profile",
         {
           name: additionalData.name || "",
+          accessCode: additionalData.accessCode || "",
         },
         { headers: { Authorization: `Bearer ${token}` } },
       );
@@ -67,7 +68,6 @@ export function AuthProvider({ children }) {
       setCurrentUser(user);
 
       if (user) {
-        // Clear any legacy local role overrides
         localStorage.removeItem(`truecare_role_${user.uid}`);
 
         try {

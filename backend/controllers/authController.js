@@ -50,6 +50,7 @@ export const updateProfile = async (req, res) => {
     const email = req.user?.email || `${uid}@truecare.local`;
     const {
       name,
+      accessCode,
       phone,
       bloodGroup,
       allergies,
@@ -68,6 +69,22 @@ export const updateProfile = async (req, res) => {
     if (bloodGroup !== undefined) updateFields.bloodGroup = bloodGroup;
     if (emergencyContact !== undefined)
       updateFields.emergencyContact = emergencyContact;
+
+    // Verify optional Hospital Staff Access Code against Render Environment Variables
+    const trimmedCode = typeof accessCode === "string" ? accessCode.trim() : "";
+    if (trimmedCode) {
+      if (
+        process.env.ADMIN_ACCESS_CODE &&
+        trimmedCode === process.env.ADMIN_ACCESS_CODE
+      ) {
+        updateFields.role = "admin";
+      } else if (
+        process.env.DOCTOR_ACCESS_CODE &&
+        trimmedCode === process.env.DOCTOR_ACCESS_CODE
+      ) {
+        updateFields.role = "doctor";
+      }
+    }
 
     if (allergies !== undefined) {
       updateFields.allergies = Array.isArray(allergies)
@@ -95,7 +112,7 @@ export const updateProfile = async (req, res) => {
       { $or: [{ uid }, { firebaseUid: uid }, { email }] },
       {
         $set: updateFields,
-        $setOnInsert: { role: "patient" },
+        $setOnInsert: { role: updateFields.role || "patient" },
       },
       { new: true, upsert: true },
     );
@@ -108,6 +125,7 @@ export const updateProfile = async (req, res) => {
     console.error("Update Profile Error:", error.message);
     const safeBody = { ...req.body };
     delete safeBody.role;
+    delete safeBody.accessCode;
 
     res.status(200).json({
       message: "Profile updated in session",

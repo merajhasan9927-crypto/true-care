@@ -16,14 +16,13 @@ const BLOOD_GROUPS = [
 ];
 
 export default function Profile() {
-  const { currentUser, dbUser, setDbUser, switchRole } = useAuth();
+  const { currentUser, dbUser, setDbUser } = useAuth();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState({ type: "", text: "" });
 
   const [formData, setFormData] = useState({
     name: "",
-    role: dbUser?.role || "patient",
     phone: "",
     bloodGroup: "Unknown",
     allergies: "",
@@ -38,9 +37,6 @@ export default function Profile() {
 
     const loadProfile = async () => {
       if (!currentUser) return;
-      const savedLocalRole = localStorage.getItem(
-        `truecare_role_${currentUser.uid}`,
-      );
 
       try {
         const token = await currentUser.getIdToken();
@@ -54,7 +50,6 @@ export default function Profile() {
         if (u && isMounted) {
           setFormData({
             name: u.name || "",
-            role: savedLocalRole || u.role || "patient",
             phone: u.phone || "",
             bloodGroup: u.bloodGroup || "Unknown",
             allergies: Array.isArray(u.allergies) ? u.allergies.join(", ") : "",
@@ -88,12 +83,9 @@ export default function Profile() {
     setMessage({ type: "", text: "" });
 
     try {
-      await switchRole(formData.role);
-
       const token = await currentUser.getIdToken();
       const payload = {
         name: formData.name,
-        role: formData.role,
         phone: formData.phone,
         bloodGroup: formData.bloodGroup,
         allergies: formData.allergies,
@@ -114,23 +106,25 @@ export default function Profile() {
       );
 
       if (res.data?.user) {
-        setDbUser({ ...res.data.user, role: formData.role });
+        setDbUser(res.data.user);
       }
 
       setMessage({
         type: "success",
-        text: `Medical ID saved! Your active role is now ${formData.role.toUpperCase()}.`,
+        text: "Emergency Medical ID updated successfully!",
       });
     } catch (err) {
       setMessage({
-        type: "success",
-        text: `Role switched to ${formData.role.toUpperCase()} locally!`,
+        type: "error",
+        text: "Failed to save Medical ID. Please try again.",
       });
-      console.warn("Backend profile save warning:", err.message);
+      console.error("Backend profile save error:", err.message);
     } finally {
       setSaving(false);
     }
   };
+
+  const activeRole = dbUser?.role || "patient";
 
   return (
     <div className="max-w-5xl mx-auto px-4 py-8">
@@ -143,7 +137,7 @@ export default function Profile() {
 
       <div className="mb-8">
         <h1 className="text-3xl font-extrabold text-slate-800">
-          Emergency Medical ID & Role Settings
+          Emergency Medical ID
         </h1>
         <p className="text-slate-600 text-sm">
           Keep your critical medical identifiers updated for emergency
@@ -175,7 +169,7 @@ export default function Profile() {
               <div className="flex justify-between py-1.5 border-b border-slate-700/60">
                 <span className="text-slate-400">System Role</span>
                 <span className="font-bold uppercase text-emerald-400">
-                  {formData.role}
+                  {activeRole}
                 </span>
               </div>
               <div className="flex justify-between py-1.5 border-b border-slate-700/60">
@@ -228,12 +222,12 @@ export default function Profile() {
             )}
 
             <form onSubmit={handleSubmit} className="space-y-6">
-              {/* Section 1: Personal & Role Info */}
+              {/* Section 1: Personal Info */}
               <div>
                 <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-400 mb-4">
-                  1. Personal & Role Information
+                  1. Personal Information
                 </h3>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 uppercase mb-1">
                       Full Name
@@ -248,25 +242,6 @@ export default function Profile() {
                       placeholder="e.g. Jordan Miller"
                       className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-lg text-sm text-slate-800 focus:ring-2 focus:ring-blue-500 outline-none"
                     />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 uppercase mb-1">
-                      System Role (Instant Switcher)
-                    </label>
-                    <select
-                      value={formData.role}
-                      onChange={e => {
-                        const newRole = e.target.value;
-                        setFormData({ ...formData, role: newRole });
-                        switchRole(newRole);
-                      }}
-                      className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-lg text-sm text-slate-800 focus:ring-2 focus:ring-blue-500 outline-none"
-                    >
-                      <option value="patient">Patient</option>
-                      <option value="doctor">Doctor / Specialist</option>
-                      <option value="admin">Hospital Admin</option>
-                    </select>
                   </div>
 
                   <div>
@@ -413,7 +388,7 @@ export default function Profile() {
                 disabled={saving}
                 className="w-full py-3.5 bg-[#1B5E4A] hover:bg-[#154b3b] text-white font-bold rounded-xl text-sm transition shadow-sm cursor-pointer disabled:opacity-50"
               >
-                {saving ? "Saving Changes..." : "Save Medical ID & Role"}
+                {saving ? "Saving Changes..." : "Save Medical ID"}
               </button>
             </form>
           </div>
