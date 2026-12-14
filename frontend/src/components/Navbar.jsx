@@ -72,6 +72,11 @@ export default function Navbar() {
                   Hospital Ops
                 </Link>
               )}
+              {role === "patient" && (
+                <Link to="/payments" className={navLinkClass("/payments")}>
+                  Payments
+                </Link>
+              )}
             </div>
 
             <div className="flex items-center gap-2.5">

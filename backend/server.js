@@ -4,6 +4,7 @@ import { Server } from "socket.io";
 import dotenv from "dotenv";
 import mongoose from "mongoose";
 
+import paymentRoutes from "./routes/paymentRoutes.js";
 import authRoutes from "./routes/authRoutes.js";
 import aiRoutes from "./routes/aiRoutes.js";
 import mapsRoutes from "./routes/mapsRoutes.js";
@@ -80,6 +81,7 @@ app.use("/api/appointments", appointmentRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/dispatch", dispatchRoutes);
 app.use("/api/ehr", ehrRoutes);
+app.use("/api/payments", paymentRoutes);
 
 // Health check endpoint
 app.get("/", (req, res) => {

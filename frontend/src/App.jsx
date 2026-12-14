@@ -12,6 +12,7 @@ import MedicalRecords from "./pages/MedicalRecords";
 import Profile from "./pages/Profile";
 import DoctorDashboard from "./pages/DoctorDashboard";
 import AdminDashboard from "./pages/AdminDashboard";
+import PatientPayments from "./pages/PatientPayments";
 
 export default function App() {
   return (
@@ -94,6 +95,14 @@ export default function App() {
                 }
               />
             </Routes>
+            <Route
+              path="/payments"
+              element={
+                <ProtectedRoute allowedRoles={["patient"]}>
+                  <PatientPayments />
+                </ProtectedRoute>
+              }
+            />
           </main>
         </div>
       </Router>
