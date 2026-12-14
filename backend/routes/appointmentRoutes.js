@@ -1,30 +1,29 @@
 import express from "express";
-import { verifyToken, authorizeRoles } from "../middleware/authMiddleware.js";
+import { verifyToken } from "../middleware/authMiddleware.js";
 import {
-  createAppointment,
+  bookAppointment,
   getMyAppointments,
-  getDoctorAppointments,
-  completeConsultation,
+  getAllAppointments,
+  updateAppointmentStatus,
 } from "../controllers/appointmentController.js";
 
 const router = express.Router();
 
-// Patient-only routes
-router.post("/", verifyToken, authorizeRoles("patient"), createAppointment);
-router.get("/my", verifyToken, authorizeRoles("patient"), getMyAppointments);
+const allowPatientOrAdmin = (req, res, next) => {
+  const role = String(req.user?.role || "").toLowerCase();
+  if (role === "patient" || role === "admin") {
+    return next();
+  }
+  return res
+    .status(403)
+    .json({ message: "Access denied. Requires [patient] privileges." });
+};
 
-// Doctor-only routes
-router.get(
-  "/doctor/queue",
-  verifyToken,
-  authorizeRoles("doctor"),
-  getDoctorAppointments,
-);
-router.put(
-  "/:id/prescribe",
-  verifyToken,
-  authorizeRoles("doctor"),
-  completeConsultation,
-);
+router.use(verifyToken);
+
+router.get("/my", allowPatientOrAdmin, getMyAppointments);
+router.post("/", allowPatientOrAdmin, bookAppointment);
+router.get("/", allowPatientOrAdmin, getAllAppointments);
+router.patch("/:id", allowPatientOrAdmin, updateAppointmentStatus);
 
 export default router;
