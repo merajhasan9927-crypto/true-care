@@ -4,7 +4,6 @@ import axios from "axios";
 import { useAuth } from "../context/AuthContext";
 
 const API_BASE = "https://true-care-i4or.onrender.com/api";
-// Fallback center around Dhaka if browser location is blocked/unavailable
 const DEFAULT_LOCATION = { lat: 23.7104, lng: 90.4074 };
 
 function getDistanceKm(lat1, lon1, lat2, lon2) {
@@ -31,16 +30,32 @@ export default function EmergencyMap() {
   const { currentUser } = useAuth();
   const [userLoc, setUserLoc] = useState(DEFAULT_LOCATION);
   const [locStatus, setLocStatus] = useState("Detecting your location...");
+  const [liveErBeds, setLiveErBeds] = useState(0);
   const [hospitals, setHospitals] = useState([]);
   const [selectedHospital, setSelectedHospital] = useState(null);
   const [loadingHospitals, setLoadingHospitals] = useState(true);
   const [dispatching, setDispatching] = useState(false);
   const [dispatchMsg, setDispatchMsg] = useState("");
 
+  const fetchLiveErStatus = useCallback(async () => {
+    try {
+      const res = await axios.get(`${API_BASE}/er/status`);
+      const beds =
+        res.data?.liveErBeds ??
+        res.data?.availableBeds ??
+        res.data?.erBeds ??
+        res.data?.beds;
+      if (typeof beds === "number") {
+        setLiveErBeds(beds);
+      }
+    } catch {
+      // Keep current liveErBeds count if endpoint is not exposed publicly
+    }
+  }, []);
+
   const fetchNearbyHospitals = useCallback(async (lat, lng) => {
     setLoadingHospitals(true);
     try {
-      // Query OpenStreetMap Overpass API for hospitals within 6 km (6000m)
       const query = `
         [out:json][timeout:15];
         (
@@ -151,6 +166,10 @@ export default function EmergencyMap() {
   }, []);
 
   useEffect(() => {
+    fetchLiveErStatus();
+  }, [fetchLiveErStatus]);
+
+  useEffect(() => {
     if (!navigator.geolocation) {
       setLocStatus("Using Dhaka area fallback");
       fetchNearbyHospitals(DEFAULT_LOCATION.lat, DEFAULT_LOCATION.lng);
@@ -233,7 +252,8 @@ export default function EmergencyMap() {
             </span>
           </div>
           <p className="text-sm text-slate-600">
-            Nearby hospitals within 6 km • {locStatus}
+            Nearby hospitals within 6 km • {locStatus} • Live ER Beds:{" "}
+            <strong className="text-slate-900">{liveErBeds}</strong>
           </p>
         </div>
 
@@ -254,7 +274,6 @@ export default function EmergencyMap() {
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Map Panel */}
         <div className="lg:col-span-2 bg-white rounded-3xl border border-slate-200 overflow-hidden shadow-sm min-h-[380px]">
           <iframe
             title="Nearby Hospitals Map"
@@ -263,7 +282,6 @@ export default function EmergencyMap() {
           />
         </div>
 
-        {/* Nearby Hospitals List */}
         <div className="lg:col-span-1 space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="text-xs font-black uppercase tracking-wider text-slate-500">
@@ -271,7 +289,10 @@ export default function EmergencyMap() {
             </h2>
             <button
               type="button"
-              onClick={() => fetchNearbyHospitals(userLoc.lat, userLoc.lng)}
+              onClick={() => {
+                fetchLiveErStatus();
+                fetchNearbyHospitals(userLoc.lat, userLoc.lng);
+              }}
               className="text-xs font-bold text-[#1B5E4A] hover:underline cursor-pointer"
             >
               Refresh Nearby

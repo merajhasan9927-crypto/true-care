@@ -3,15 +3,26 @@ import User from "../models/User.js";
 
 export const FREE_AI_TRIAL_LIMIT = 10;
 
-// Gate for AI Diagnosis: 10 free trials (atomic MongoDB counter), then requires paid pass
+const buildUserFilter = user => ({
+  $or: [
+    ...(user?.uid ? [{ uid: user.uid }, { firebaseUid: user.uid }] : []),
+    ...(user?.email ? [{ email: user.email }] : []),
+  ],
+});
+
+// Locks AI Diagnosis after 10 free trials (atomic MongoDB counter), unless paid pass is active
 export const requireAIDiagnosisAccess = async (req, res, next) => {
   try {
-    if (req.user?.role === "doctor" || req.user?.role === "admin") {
+    if (req.user?.role === "admin") {
+      req.hasPaidAIPass = true;
       return next();
     }
 
     const activePass = await Payment.findOne({
-      $or: [{ patientUid: req.user.uid }, { patientEmail: req.user.email }],
+      $or: [
+        ...(req.user?.uid ? [{ patientUid: req.user.uid }] : []),
+        ...(req.user?.email ? [{ patientEmail: req.user.email }] : []),
+      ],
       serviceTitle: {
         $in: [
           "AI Diagnosis Unlimited Pass",
@@ -27,16 +38,12 @@ export const requireAIDiagnosisAccess = async (req, res, next) => {
       return next();
     }
 
-    const userFilter = {
-      $or: [
-        { uid: req.user.uid },
-        { firebaseUid: req.user.uid },
-        { email: req.user.email },
-      ],
-    };
+    const userFilter = buildUserFilter(req.user);
+    const existingUser = userFilter.$or.length
+      ? await User.findOne(userFilter).lean()
+      : null;
 
-    const existingUser = await User.findOne(userFilter);
-    const currentUsed = existingUser?.aiTrialsUsed || 0;
+    const currentUsed = Number(existingUser?.aiTrialsUsed || 0);
 
     if (currentUsed >= FREE_AI_TRIAL_LIMIT) {
       return res.status(402).json({
@@ -44,30 +51,38 @@ export const requireAIDiagnosisAccess = async (req, res, next) => {
         message: `You have used all ${FREE_AI_TRIAL_LIMIT} free AI Diagnosis trials. Purchase a pass in Payments to upgrade and continue.`,
         trialsUsed: currentUsed,
         trialsRemaining: 0,
+        trialLimit: FREE_AI_TRIAL_LIMIT,
       });
     }
 
-    const updatedUser = await User.findOneAndUpdate(
-      userFilter,
-      {
-        $inc: { aiTrialsUsed: 1 },
-        $setOnInsert: {
-          uid: req.user.uid,
-          email: req.user.email,
-          name: req.user.name || req.user.email?.split("@")[0] || "Patient",
-          role: req.user.role || "patient",
+    let newUsed = currentUsed + 1;
+
+    if (userFilter.$or.length) {
+      const updatedUser = await User.findOneAndUpdate(
+        userFilter,
+        {
+          $inc: { aiTrialsUsed: 1 },
+          $setOnInsert: {
+            uid: req.user.uid,
+            email: req.user.email,
+            name:
+              req.user.name ||
+              (req.user.email ? req.user.email.split("@")[0] : "Patient"),
+            role: req.user.role || "patient",
+          },
         },
-      },
-      { new: true, upsert: true },
-    );
+        { new: true, upsert: true, strict: false },
+      ).lean();
 
-    const newUsed = updatedUser?.aiTrialsUsed || currentUsed + 1;
+      if (typeof updatedUser?.aiTrialsUsed === "number") {
+        newUsed = updatedUser.aiTrialsUsed;
+      }
+    }
+
     const remaining = Math.max(0, FREE_AI_TRIAL_LIMIT - newUsed);
-
     req.trialsUsed = newUsed;
     req.trialsRemaining = remaining;
 
-    // Attach trialsUsed & trialsRemaining directly to the JSON response
     const originalJson = res.json.bind(res);
     res.json = body => {
       if (body && typeof body === "object" && !Array.isArray(body)) {
@@ -88,16 +103,19 @@ export const requireAIDiagnosisAccess = async (req, res, next) => {
   }
 };
 
-// Gate for Health Records: requires paid pass (no free trial)
+// Locks paid services until a matching paid pass is active (Admin always bypasses)
 export const requirePaidService = allowedServices => {
   return async (req, res, next) => {
     try {
-      if (req.user?.role === "doctor" || req.user?.role === "admin") {
+      if (req.user?.role === "admin") {
         return next();
       }
 
       const activePass = await Payment.findOne({
-        $or: [{ patientUid: req.user.uid }, { patientEmail: req.user.email }],
+        $or: [
+          ...(req.user?.uid ? [{ patientUid: req.user.uid }] : []),
+          ...(req.user?.email ? [{ patientEmail: req.user.email }] : []),
+        ],
         serviceTitle: { $in: allowedServices },
         status: "paid",
       });
