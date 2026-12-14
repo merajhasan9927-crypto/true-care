@@ -36,6 +36,8 @@ export const createAppointment = async (req, res) => {
         "General Consultation",
     ).trim();
 
+    const requestedStatus = String(req.body.status || "PENDING").toUpperCase();
+
     const docData = {
       userId,
       patientUid: req.user?.uid || userId,
@@ -49,13 +51,13 @@ export const createAppointment = async (req, res) => {
       timeSlot,
       symptoms,
       reason: symptoms,
-      status: req.body.status || "Confirmed",
+      status: requestedStatus || "PENDING",
     };
 
     const appointment = await Appointment.create(docData);
 
     return res.status(201).json({
-      message: "Appointment booked successfully.",
+      message: "Appointment request submitted for approval.",
       appointment,
     });
   } catch (error) {
@@ -100,9 +102,14 @@ export const getAllAppointments = async (req, res) => {
 
 export const updateAppointmentStatus = async (req, res) => {
   try {
+    const nextPayload = { ...req.body };
+    if (typeof nextPayload.status === "string") {
+      nextPayload.status = nextPayload.status.toUpperCase();
+    }
+
     const updated = await Appointment.findByIdAndUpdate(
       req.params.id,
-      { $set: req.body },
+      { $set: nextPayload },
       { new: true, runValidators: true },
     );
     if (!updated) {
