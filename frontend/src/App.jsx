@@ -5,11 +5,10 @@ import ProtectedRoute from "./components/ProtectedRoute";
 import Home from "./pages/Home";
 import Auth from "./pages/Auth";
 import Dashboard from "./pages/Dashboard";
-// REPLACE THESE 3 LINES WITH YOUR EXACT FILENAMES FROM `ls src/pages`:
-import Diagnosis from "./pages/Diagnosis";
-import Emergency from "./pages/Emergency";
-import HealthRecords from "./pages/HealthRecords";
+import AiDiagnosis from "./pages/AiDiagnosis";
+import EmergencyMap from "./pages/EmergencyMap"; // <-- Verify exact name of EmergencyM... in sidebar
 import Appointments from "./pages/Appointments";
+import MedicalRecords from "./pages/MedicalRecords";
 import Profile from "./pages/Profile";
 import DoctorDashboard from "./pages/DoctorDashboard";
 import AdminDashboard from "./pages/AdminDashboard";
@@ -25,6 +24,7 @@ export default function App() {
               <Route path="/" element={<Home />} />
               <Route path="/login" element={<Auth />} />
 
+              {/* Authenticated Routes (All Roles) */}
               <Route
                 path="/dashboard"
                 element={
@@ -37,7 +37,7 @@ export default function App() {
                 path="/diagnosis"
                 element={
                   <ProtectedRoute>
-                    <Diagnosis />
+                    <AiDiagnosis />
                   </ProtectedRoute>
                 }
               />
@@ -45,7 +45,7 @@ export default function App() {
                 path="/emergency"
                 element={
                   <ProtectedRoute>
-                    <Emergency />
+                    <EmergencyMap />
                   </ProtectedRoute>
                 }
               />
@@ -61,7 +61,7 @@ export default function App() {
                 path="/records"
                 element={
                   <ProtectedRoute>
-                    <HealthRecords />
+                    <MedicalRecords />
                   </ProtectedRoute>
                 }
               />
