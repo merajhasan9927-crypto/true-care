@@ -57,7 +57,7 @@ export default function PatientPayments() {
     if (status === "success") {
       setBanner({
         type: "success",
-        text: "Payment completed and verified automatically via SSLCommerz!",
+        text: "Payment completed and verified via SSLCommerz Sandbox!",
       });
       setSearchParams({}, { replace: true });
     } else if (status === "failed") {
@@ -69,7 +69,7 @@ export default function PatientPayments() {
     } else if (status === "cancelled") {
       setBanner({
         type: "error",
-        text: "Payment was cancelled.",
+        text: "Payment was cancelled by user.",
       });
       setSearchParams({}, { replace: true });
     }
@@ -106,11 +106,25 @@ export default function PatientPayments() {
         type: "error",
         text:
           err.response?.data?.message ||
-          "Unable to connect to SSLCommerz gateway.",
+          "Unable to connect to payment gateway.",
       });
       setRedirecting(false);
     }
   };
+
+  const handleClearPending = async () => {
+    try {
+      const token = await currentUser.getIdToken();
+      await axios.delete(`${API_BASE}/payments/pending`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      loadPayments();
+    } catch (err) {
+      console.error("Failed to clear pending:", err);
+    }
+  };
+
+  const hasPending = payments.some(p => p.status === "pending");
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-8">
@@ -122,8 +136,8 @@ export default function PatientPayments() {
           Consultation & Medical Payments
         </h1>
         <p className="text-sm text-slate-600">
-          Select a medical service and pay securely via SSLCommerz (bKash,
-          Nagad, Rocket, Visa, or Mastercard).
+          Select a medical service and pay securely via SSLCommerz (Card, bKash,
+          or Nagad).
         </p>
       </div>
 
@@ -193,8 +207,8 @@ export default function PatientPayments() {
               className="w-full py-3.5 bg-[#1B5E4A] hover:bg-[#154b3b] text-white font-bold rounded-xl text-xs uppercase tracking-wider transition shadow-md cursor-pointer disabled:opacity-50"
             >
               {redirecting
-                ? "Redirecting to SSLCommerz..."
-                : "Pay Now (bKash / Nagad / Card)"}
+                ? "Opening Secure Checkout..."
+                : "Pay Now (Card / bKash / Nagad)"}
             </button>
 
             <p className="text-[10px] text-center text-slate-400">
@@ -205,16 +219,27 @@ export default function PatientPayments() {
 
         {/* Right: Digital Receipts */}
         <div className="lg:col-span-2 bg-white p-6 rounded-3xl border border-slate-200 shadow-sm">
-          <h2 className="text-sm font-extrabold uppercase tracking-wider text-slate-400 mb-4">
-            Verified Payment Receipts
-          </h2>
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-sm font-extrabold uppercase tracking-wider text-slate-400">
+              Verified Payment Receipts
+            </h2>
+            {hasPending && (
+              <button
+                type="button"
+                onClick={handleClearPending}
+                className="text-[11px] font-bold text-slate-500 hover:text-red-600 underline cursor-pointer"
+              >
+                Clear Incomplete Pending
+              </button>
+            )}
+          </div>
 
           {loading ? (
             <p className="text-xs text-slate-500">Loading receipts...</p>
           ) : payments.length === 0 ? (
             <div className="text-center py-16 text-xs text-slate-500">
               No payments recorded yet. Choose a service on the left and click{" "}
-              <strong>Pay Now</strong> to test checkout.
+              <strong>Pay Now</strong> to proceed to checkout.
             </div>
           ) : (
             <div className="space-y-3">
@@ -241,7 +266,7 @@ export default function PatientPayments() {
                       </span>
                     </div>
                     <p className="text-xs text-slate-500 mt-1">
-                      Gateway: <strong>{p.method}</strong> • Ref:{" "}
+                      Method: <strong>{p.method}</strong> • Ref:{" "}
                       <strong className="font-mono">{p.transactionId}</strong>
                     </p>
                   </div>

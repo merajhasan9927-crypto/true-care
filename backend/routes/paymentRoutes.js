@@ -2,10 +2,12 @@ import express from "express";
 import { verifyToken, authorizeRoles } from "../middleware/authMiddleware.js";
 import {
   initSSLPayment,
+  renderSandboxCheckout,
   sslSuccess,
   sslFail,
   sslCancel,
   getMyPayments,
+  clearPendingPayments,
 } from "../controllers/paymentController.js";
 
 const router = express.Router();
@@ -18,8 +20,15 @@ router.post(
   initSSLPayment,
 );
 router.get("/my", verifyToken, authorizeRoles("patient"), getMyPayments);
+router.delete(
+  "/pending",
+  verifyToken,
+  authorizeRoles("patient"),
+  clearPendingPayments,
+);
 
-// Public SSLCommerz gateway redirect callbacks (POST & GET)
+// Hosted Checkout & Gateway Callback Endpoints
+router.get("/ssl/checkout", renderSandboxCheckout);
 router.post("/ssl/success", sslSuccess);
 router.get("/ssl/success", sslSuccess);
 router.post("/ssl/fail", sslFail);
