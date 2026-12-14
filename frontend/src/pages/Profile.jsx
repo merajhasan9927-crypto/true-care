@@ -44,9 +44,12 @@ export default function Profile() {
 
       try {
         const token = await currentUser.getIdToken();
-        const res = await axios.get("https://true-care-production.up.railway.app/api/auth/profile", {
-          headers: { Authorization: `Bearer ${token}` },
-        });
+        const res = await axios.get(
+          "https://true-care-i4or.onrender.com/api/auth/profile",
+          {
+            headers: { Authorization: `Bearer ${token}` },
+          },
+        );
         const u = res.data.user;
         if (u && isMounted) {
           setFormData({
@@ -103,7 +106,7 @@ export default function Profile() {
       };
 
       const res = await axios.put(
-        "https://true-care-production.up.railway.app/api/auth/profile",
+        "https://true-care-i4or.onrender.com/api/auth/profile",
         payload,
         {
           headers: { Authorization: `Bearer ${token}` },

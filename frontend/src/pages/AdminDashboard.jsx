@@ -48,9 +48,15 @@ export default function AdminDashboard() {
       const headers = { Authorization: `Bearer ${token}` };
 
       const [appRes, statsRes, dispatchRes] = await Promise.all([
-        axios.get("https://true-care-production.up.railway.app/api/appointments", { headers }),
-        axios.get("https://true-care-production.up.railway.app/api/admin/stats", { headers }),
-        axios.get("https://true-care-production.up.railway.app/api/dispatch/active", { headers }),
+        axios.get("https://true-care-i4or.onrender.com/api/appointments", {
+          headers,
+        }),
+        axios.get("https://true-care-i4or.onrender.com/api/admin/stats", {
+          headers,
+        }),
+        axios.get("https://true-care-i4or.onrender.com/api/dispatch/active", {
+          headers,
+        }),
       ]);
 
       setAppointments(appRes.data.appointments || appRes.data || []);
@@ -77,7 +83,7 @@ export default function AdminDashboard() {
 
   // 2. Real-Time Socket.io Subscription
   useEffect(() => {
-    const socket = io("https://true-care-production.up.railway.app", {
+    const socket = io("https://true-care-i4or.onrender.com", {
       transports: ["websocket", "polling"],
     });
 
@@ -111,7 +117,7 @@ export default function AdminDashboard() {
     try {
       const token = await currentUser.getIdToken();
       const res = await axios.patch(
-        "https://true-care-production.up.railway.app/api/admin/beds",
+        "https://true-care-i4or.onrender.com/api/admin/beds",
         {
           erBedsAvailable: updatedCount,
           hospitalName: "City Central Emergency Hospital",
@@ -136,7 +142,7 @@ export default function AdminDashboard() {
     try {
       const token = await currentUser.getIdToken();
       const res = await axios.post(
-        "https://true-care-production.up.railway.app/api/admin/admit",
+        "https://true-care-i4or.onrender.com/api/admin/admit",
         { patientName, patientEmail, conditionSeverity, bedNumber },
         { headers: { Authorization: `Bearer ${token}` } },
       );
@@ -158,7 +164,7 @@ export default function AdminDashboard() {
     try {
       const token = await currentUser.getIdToken();
       const res = await axios.patch(
-        `https://true-care-production.up.railway.app/api/admin/discharge/${id}`,
+        `https://true-care-i4or.onrender.com/api/admin/discharge/${id}`,
         {},
         { headers: { Authorization: `Bearer ${token}` } },
       );
@@ -173,7 +179,7 @@ export default function AdminDashboard() {
     try {
       const token = await currentUser.getIdToken();
       await axios.patch(
-        `https://true-care-production.up.railway.app/api/appointments/${id}/status`,
+        `https://true-care-i4or.onrender.com/api/appointments/${id}/status`,
         { status },
         { headers: { Authorization: `Bearer ${token}` } },
       );
@@ -214,7 +220,7 @@ export default function AdminDashboard() {
       const filteredMeds = meds.filter(m => m.name.trim() !== "");
 
       const res = await axios.post(
-        `https://true-care-production.up.railway.app/api/appointments/${activePrescribeApp._id}/prescribe`,
+        `https://true-care-i4or.onrender.com/api/appointments/${activePrescribeApp._id}/prescribe`,
         {
           diagnosisSummary: rxDiagnosis,
           doctorAdvice: rxAdvice,
@@ -253,7 +259,7 @@ export default function AdminDashboard() {
     try {
       const token = await currentUser.getIdToken();
       const res = await axios.patch(
-        `https://true-care-production.up.railway.app/api/dispatch/${activeDeploy._id}/deploy`,
+        `https://true-care-i4or.onrender.com/api/dispatch/${activeDeploy._id}/deploy`,
         {
           ambulanceUnit,
           driverContact,
@@ -276,7 +282,7 @@ export default function AdminDashboard() {
     try {
       const token = await currentUser.getIdToken();
       await axios.patch(
-        `https://true-care-production.up.railway.app/api/dispatch/${id}/resolve`,
+        `https://true-care-i4or.onrender.com/api/dispatch/${id}/resolve`,
         { status: "resolved" },
         { headers: { Authorization: `Bearer ${token}` } },
       );

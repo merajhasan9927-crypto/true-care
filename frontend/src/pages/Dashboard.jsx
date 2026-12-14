@@ -21,12 +21,21 @@ export default function Dashboard() {
         const headers = { Authorization: `Bearer ${token}` };
 
         const [profRes, appRes, sosRes, ehrRes] = await Promise.allSettled([
-          axios.get("https://true-care-production.up.railway.app/api/auth/profile", { headers }),
-          axios.get("https://true-care-production.up.railway.app/api/appointments/my", { headers }),
-          axios.get("https://true-care-production.up.railway.app/api/dispatch/my-active", {
+          axios.get("https://true-care-i4or.onrender.com/api/auth/profile", {
             headers,
           }),
-          axios.get("https://true-care-production.up.railway.app/api/ehr/my-records", { headers }),
+          axios.get("https://true-care-i4or.onrender.com/api/appointments/my", {
+            headers,
+          }),
+          axios.get(
+            "https://true-care-i4or.onrender.com/api/dispatch/my-active",
+            {
+              headers,
+            },
+          ),
+          axios.get("https://true-care-i4or.onrender.com/api/ehr/my-records", {
+            headers,
+          }),
         ]);
 
         if (!isMounted) return;

@@ -23,21 +23,35 @@ export default function AiDiagnosis() {
     if (savedLocal.length === 0) setHistoryLoading(true);
     try {
       const token = await currentUser.getIdToken();
-      const res = await axios.get("https://true-care-production.up.railway.app/api/ai/history", {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const rawServer = Array.isArray(res.data) ? res.data : (res.data?.history || []);
+      const res = await axios.get(
+        "https://true-care-i4or.onrender.com/api/ai/history",
+        {
+          headers: { Authorization: `Bearer ${token}` },
+        },
+      );
+      const rawServer = Array.isArray(res.data)
+        ? res.data
+        : res.data?.history || [];
       const cleanServer = rawServer.map((r, idx) => ({
         _id: String(r?._id || r?.id || "srv-" + idx),
         symptoms: Array.isArray(r?.symptoms)
           ? r.symptoms.map(String)
           : typeof r?.symptoms === "string"
-          ? r.symptoms.split(",").map(s => s.trim()).filter(Boolean)
-          : ["Reported symptoms"],
-        recommendedAction: ["emergency", "consult-doctor", "home-care"].includes(r?.recommendedAction)
+            ? r.symptoms
+                .split(",")
+                .map(s => s.trim())
+                .filter(Boolean)
+            : ["Reported symptoms"],
+        recommendedAction: [
+          "emergency",
+          "consult-doctor",
+          "home-care",
+        ].includes(r?.recommendedAction)
           ? r.recommendedAction
           : "consult-doctor",
-        aiAnalysis: String(r?.aiAnalysis || r?.summary || "Clinical triage completed."),
+        aiAnalysis: String(
+          r?.aiAnalysis || r?.summary || "Clinical triage completed.",
+        ),
         createdAt: r?.createdAt || new Date().toISOString(),
       }));
       const currentLocal = JSON.parse(localStorage.getItem(storageKey) || "[]");
@@ -45,8 +59,11 @@ export default function AiDiagnosis() {
       const unique = combined.filter(
         (item, index, arr) =>
           arr.findIndex(
-            t => t._id === item._id || (t.aiAnalysis === item.aiAnalysis && t.createdAt === item.createdAt)
-          ) === index
+            t =>
+              t._id === item._id ||
+              (t.aiAnalysis === item.aiAnalysis &&
+                t.createdAt === item.createdAt),
+          ) === index,
       );
       localStorage.setItem(storageKey, JSON.stringify(unique));
       setHistory(unique);
@@ -82,7 +99,7 @@ export default function AiDiagnosis() {
     try {
       const token = await currentUser.getIdToken();
       const res = await axios.post(
-        "https://true-care-production.up.railway.app/api/ai/diagnose",
+        "https://true-care-i4or.onrender.com/api/ai/diagnose",
         { symptoms: symptomsList },
         { headers: { Authorization: `Bearer ${token}` } },
       );
@@ -91,22 +108,30 @@ export default function AiDiagnosis() {
       const normalizedAction = actionRaw.includes("emerg")
         ? "emergency"
         : actionRaw.includes("home") || actionRaw.includes("self")
-        ? "home-care"
-        : "consult-doctor";
+          ? "home-care"
+          : "consult-doctor";
       const newRec = {
         _id: String(raw._id || Date.now()),
-        symptoms: Array.isArray(raw.symptoms) && raw.symptoms.length > 0
-          ? raw.symptoms.map(String)
-          : [...symptomsList],
+        symptoms:
+          Array.isArray(raw.symptoms) && raw.symptoms.length > 0
+            ? raw.symptoms.map(String)
+            : [...symptomsList],
         recommendedAction: normalizedAction,
-        aiAnalysis: String(raw.aiAnalysis || raw.summary || "Clinical evaluation completed."),
+        aiAnalysis: String(
+          raw.aiAnalysis || raw.summary || "Clinical evaluation completed.",
+        ),
         createdAt: raw.createdAt || new Date().toISOString(),
       };
       const storageKey = "tc_diagnosis_history";
       const existing = JSON.parse(localStorage.getItem(storageKey) || "[]");
       const updated = [newRec, ...existing];
       localStorage.setItem(storageKey, JSON.stringify(updated));
-      setResult({ ...raw, diagnosis: raw, recommendedAction: normalizedAction, aiAnalysis: newRec.aiAnalysis });
+      setResult({
+        ...raw,
+        diagnosis: raw,
+        recommendedAction: normalizedAction,
+        aiAnalysis: newRec.aiAnalysis,
+      });
       setHistory(updated);
     } catch (err) {
       console.error("Diagnosis error:", err);
