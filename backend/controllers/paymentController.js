@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import https from "https";
 import Payment from "../models/Payment.js";
+import User from "../models/User.js";
 
 const BACKEND_URL = "https://true-care-i4or.onrender.com";
 const FRONTEND_URL = "https://verdant-daifuku-d04903.netlify.app";
@@ -273,27 +274,41 @@ export const getMyPayments = async (req, res) => {
   }
 };
 
-// GET /api/payments/entitlements (Patient only - what features are unlocked vs locked)
+// GET /api/payments/entitlements (Patient only)
 export const getMyEntitlements = async (req, res) => {
   try {
-    const paidPayments = await Payment.find({
-      $or: [{ patientUid: req.user.uid }, { patientEmail: req.user.email }],
-      status: "paid",
-    });
+    const [paidPayments, dbUser] = await Promise.all([
+      Payment.find({
+        $or: [{ patientUid: req.user.uid }, { patientEmail: req.user.email }],
+        status: "paid",
+      }),
+      User.findOne({
+        $or: [{ uid: req.user.uid }, { email: req.user.email }],
+      }),
+    ]);
 
     const paidServices = [...new Set(paidPayments.map(p => p.serviceTitle))];
+    const trialsUsed = dbUser?.aiTrialsUsed || 0;
+    const trialLimit = 10;
+    const trialsRemaining = Math.max(0, trialLimit - trialsUsed);
+
+    const hasPaidAIPass =
+      paidServices.includes("AI Diagnosis Unlimited Pass") ||
+      paidServices.includes("General Specialist Consultation") ||
+      paidServices.includes("Complete Health Vault & Records");
+
+    const hasHealthRecordsPass = paidServices.includes(
+      "Complete Health Vault & Records",
+    );
 
     res.status(200).json({
       entitlements: {
-        canBookConsultation:
-          paidServices.includes("General Specialist Consultation") ||
-          paidServices.includes("Follow-Up Review Visit"),
-        canRequestPriorityER: paidServices.includes(
-          "Emergency ER Priority Triage",
-        ),
-        canAccessLabRecords: paidServices.includes(
-          "Complete Diagnostic Blood Panel",
-        ),
+        canUseAIDiagnosis: hasPaidAIPass || trialsRemaining > 0,
+        hasPaidAIPass,
+        trialsUsed,
+        trialLimit,
+        trialsRemaining,
+        canAccessHealthRecords: hasHealthRecordsPass,
         paidServices,
       },
     });
@@ -303,7 +318,7 @@ export const getMyEntitlements = async (req, res) => {
   }
 };
 
-// PATCH /api/payments/:id/revoke (Patient can forfeit/remove their own pass access)
+// PATCH /api/payments/:id/revoke (Patient removes pass access)
 export const revokeMyPass = async (req, res) => {
   try {
     const payment = await Payment.findOneAndUpdate(
@@ -323,7 +338,7 @@ export const revokeMyPass = async (req, res) => {
     }
 
     res.status(200).json({
-      message: `Removed unlocked access for "${payment.serviceTitle}".`,
+      message: `Removed access for "${payment.serviceTitle}".`,
       payment,
     });
   } catch (error) {
@@ -354,7 +369,7 @@ export const getAllPayments = async (req, res) => {
   }
 };
 
-// PATCH /api/payments/admin/:id/status (Admin only - approve/revoke/restore access)
+// PATCH /api/payments/admin/:id/status (Admin only)
 export const adminUpdatePaymentStatus = async (req, res) => {
   try {
     const { status } = req.body;

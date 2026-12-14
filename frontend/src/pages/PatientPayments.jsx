@@ -2,43 +2,32 @@ import { useState, useEffect } from "react";
 import { useSearchParams, Link } from "react-router-dom";
 import axios from "axios";
 import { useAuth } from "../context/AuthContext";
+import { usePaymentEntitlements } from "../hooks/usePaymentEntitlements";
 
 const API_BASE = "https://true-care-i4or.onrender.com/api";
 
 const SERVICES = [
   {
-    label: "General Specialist Consultation",
-    desc: "Unlocks Specialist Appointment booking & full Doctor Rx • Locks when unpaid/revoked",
-    unlocks: "Specialist Appointments & Rx",
-    to: "/appointments",
-    fee: 800,
+    label: "AI Diagnosis Unlimited Pass",
+    desc: "Unlocks unlimited AI Diagnosis after your 10 free trials • Locks if revoked",
+    fee: 500,
   },
   {
-    label: "Emergency ER Priority Triage",
-    desc: "Unlocks Priority ER & Ambulance dispatch • Locks when unpaid/revoked",
-    unlocks: "Priority ER & Ambulance",
-    to: "/emergency",
-    fee: 1500,
-  },
-  {
-    label: "Complete Diagnostic Blood Panel",
-    desc: "Unlocks Diagnostic Lab & Health Records • Locks when unpaid/revoked",
-    unlocks: "Diagnostic Lab & Records",
-    to: "/records",
+    label: "Complete Health Vault & Records",
+    desc: "Unlocks Health Records, lab panels & prescriptions • Locks if revoked",
     fee: 1200,
   },
   {
-    label: "Follow-Up Review Visit",
-    desc: "Unlocks Specialist Follow-Up slot booking • Locks when unpaid/revoked",
-    unlocks: "Specialist Appointments & Rx",
-    to: "/appointments",
-    fee: 500,
+    label: "General Specialist Consultation",
+    desc: "Includes specialist priority support + unlimited AI Diagnosis access",
+    fee: 800,
   },
 ];
 
 export default function PatientPayments() {
   const { currentUser } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
+  const { entitlements, refreshEntitlements } = usePaymentEntitlements();
   const [payments, setPayments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [redirecting, setRedirecting] = useState(false);
@@ -53,6 +42,7 @@ export default function PatientPayments() {
         headers: { Authorization: `Bearer ${token}` },
       });
       setPayments(res.data?.payments || []);
+      await refreshEntitlements();
     } catch (err) {
       console.error("Failed to load payments:", err);
     } finally {
@@ -65,19 +55,19 @@ export default function PatientPayments() {
     if (status === "success") {
       setBanner({
         type: "success",
-        text: "Payment completed! Your service access pass is now UNLOCKED.",
+        text: "Payment verified! Your premium pass is now UNLOCKED.",
       });
       setSearchParams({}, { replace: true });
     } else if (status === "failed") {
       setBanner({
         type: "error",
-        text: "Payment failed at the gateway. Feature access remains LOCKED.",
+        text: "Payment failed at the gateway. No amount was charged.",
       });
       setSearchParams({}, { replace: true });
     } else if (status === "cancelled") {
       setBanner({
         type: "error",
-        text: "Payment was cancelled. Feature access remains LOCKED.",
+        text: "Payment was cancelled.",
       });
       setSearchParams({}, { replace: true });
     }
@@ -154,63 +144,47 @@ export default function PatientPayments() {
     }
   };
 
-  const hasConsultationAccess = payments.some(
-    p =>
-      p.status === "paid" &&
-      ["General Specialist Consultation", "Follow-Up Review Visit"].includes(
-        p.serviceTitle,
-      ),
-  );
-  const hasERAccess = payments.some(
-    p =>
-      p.status === "paid" && p.serviceTitle === "Emergency ER Priority Triage",
-  );
-  const hasLabAccess = payments.some(
-    p =>
-      p.status === "paid" &&
-      p.serviceTitle === "Complete Diagnostic Blood Panel",
-  );
   const hasPending = payments.some(p => p.status === "pending");
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-8">
       <div className="mb-6">
         <span className="text-[11px] font-black uppercase tracking-widest text-[#1B5E4A]">
-          Patient Billing & Feature Access Control
+          Patient Billing & Freemium Access
         </span>
         <h1 className="text-3xl font-extrabold text-slate-900 mt-1">
           Consultation & Medical Payments
         </h1>
         <p className="text-sm text-slate-600">
-          Paid services unlock clinical modules; unpaid or revoked passes lock
-          access automatically.
+          Emergency ER, Appointments, and Medical ID are free. AI Diagnosis
+          includes 10 free trials; Health Records require a paid pass.
         </p>
       </div>
 
-      {/* What Payment Unlocks vs Locks */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-6">
+      {/* Paid Modules Status Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-6">
         <div
           className={`p-4 rounded-2xl border text-xs flex items-center justify-between ${
-            hasConsultationAccess
+            entitlements.canUseAIDiagnosis
               ? "bg-emerald-50 border-emerald-200 text-emerald-950"
-              : "bg-slate-100 border-slate-200 text-slate-600"
+              : "bg-red-50 border-red-200 text-red-900"
           }`}
         >
           <div>
-            <p className="font-extrabold">Specialist Appointments & Rx</p>
-            <p className="text-[11px] opacity-80 mt-0.5">
-              {hasConsultationAccess
-                ? "Active pass grants booking & Rx access"
-                : "Locked until Consultation (৳800) is paid"}
+            <p className="font-extrabold">AI Diagnosis</p>
+            <p className="text-[11px] opacity-85 mt-0.5">
+              {entitlements.hasPaidAIPass
+                ? "Unlimited paid access active"
+                : `${entitlements.trialsRemaining} of ${entitlements.trialLimit} free trials remaining`}
             </p>
           </div>
           <div className="text-right shrink-0 ml-2">
             <span className="font-black uppercase text-[10px] block">
-              {hasConsultationAccess ? "UNLOCKED" : "LOCKED"}
+              {entitlements.canUseAIDiagnosis ? "UNLOCKED" : "LOCKED"}
             </span>
-            {hasConsultationAccess && (
+            {entitlements.canUseAIDiagnosis && (
               <Link
-                to="/appointments"
+                to="/diagnosis"
                 className="text-[11px] font-bold underline text-[#1B5E4A]"
               >
                 Open →
@@ -221,54 +195,24 @@ export default function PatientPayments() {
 
         <div
           className={`p-4 rounded-2xl border text-xs flex items-center justify-between ${
-            hasERAccess
+            entitlements.canAccessHealthRecords
               ? "bg-emerald-50 border-emerald-200 text-emerald-950"
               : "bg-slate-100 border-slate-200 text-slate-600"
           }`}
         >
           <div>
-            <p className="font-extrabold">Priority ER & Ambulance</p>
+            <p className="font-extrabold">Health Records Vault</p>
             <p className="text-[11px] opacity-80 mt-0.5">
-              {hasERAccess
-                ? "Active pass grants priority ER access"
-                : "Locked until ER Triage (৳1500) is paid"}
+              {entitlements.canAccessHealthRecords
+                ? "Active pass grants full records access"
+                : "Locked until Health Vault (৳1200) is paid"}
             </p>
           </div>
           <div className="text-right shrink-0 ml-2">
             <span className="font-black uppercase text-[10px] block">
-              {hasERAccess ? "UNLOCKED" : "LOCKED"}
+              {entitlements.canAccessHealthRecords ? "UNLOCKED" : "LOCKED"}
             </span>
-            {hasERAccess && (
-              <Link
-                to="/emergency"
-                className="text-[11px] font-bold underline text-[#1B5E4A]"
-              >
-                Open →
-              </Link>
-            )}
-          </div>
-        </div>
-
-        <div
-          className={`p-4 rounded-2xl border text-xs flex items-center justify-between ${
-            hasLabAccess
-              ? "bg-emerald-50 border-emerald-200 text-emerald-950"
-              : "bg-slate-100 border-slate-200 text-slate-600"
-          }`}
-        >
-          <div>
-            <p className="font-extrabold">Diagnostic Lab & Records</p>
-            <p className="text-[11px] opacity-80 mt-0.5">
-              {hasLabAccess
-                ? "Active pass grants lab & records access"
-                : "Locked until Blood Panel (৳1200) is paid"}
-            </p>
-          </div>
-          <div className="text-right shrink-0 ml-2">
-            <span className="font-black uppercase text-[10px] block">
-              {hasLabAccess ? "UNLOCKED" : "LOCKED"}
-            </span>
-            {hasLabAccess && (
+            {entitlements.canAccessHealthRecords && (
               <Link
                 to="/records"
                 className="text-[11px] font-bold underline text-[#1B5E4A]"
@@ -297,7 +241,7 @@ export default function PatientPayments() {
         <div className="lg:col-span-1 space-y-4">
           <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm space-y-4">
             <h2 className="text-sm font-extrabold uppercase tracking-wider text-slate-400">
-              1. Select Service to Unlock
+              1. Select Pass to Unlock
             </h2>
 
             <div className="space-y-2.5">
@@ -377,7 +321,7 @@ export default function PatientPayments() {
             <p className="text-xs text-slate-500">Loading receipts...</p>
           ) : payments.length === 0 ? (
             <div className="text-center py-16 text-xs text-slate-500">
-              No payments recorded yet. Choose a service on the left and click{" "}
+              No payments recorded yet. Choose a pass on the left and click{" "}
               <strong>Pay Now</strong> to unlock access.
             </div>
           ) : (
