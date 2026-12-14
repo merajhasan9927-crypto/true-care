@@ -82,7 +82,7 @@ export const updateProfile = async (req, res) => {
         updateFields.role = "doctor";
       } else {
         return res.status(400).json({
-          message: `Invalid Staff Access Code. (Server env loaded: admin=${Boolean(adminEnv)}, doctor=${Boolean(doctorEnv)})`,
+          message: "Invalid Staff Access Code. Your role remains Patient.",
         });
       }
     }
@@ -109,12 +109,15 @@ export const updateProfile = async (req, res) => {
           : [];
     }
 
+    // Avoid MongoDB path conflict: only put role in $setOnInsert if not already in $set
+    const updateQuery = { $set: updateFields };
+    if (!updateFields.role) {
+      updateQuery.$setOnInsert = { role: "patient" };
+    }
+
     const user = await User.findOneAndUpdate(
       { $or: [{ uid }, { firebaseUid: uid }, { email }] },
-      {
-        $set: updateFields,
-        $setOnInsert: { role: updateFields.role || "patient" },
-      },
+      updateQuery,
       { new: true, upsert: true },
     );
 
