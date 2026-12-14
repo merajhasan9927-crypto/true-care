@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useSearchParams, Link } from "react-router-dom";
 import axios from "axios";
 import { useAuth } from "../context/AuthContext";
 
@@ -8,22 +8,30 @@ const API_BASE = "https://true-care-i4or.onrender.com/api";
 const SERVICES = [
   {
     label: "General Specialist Consultation",
-    desc: "1-on-1 outpatient or telemedicine consultation with digital prescription",
+    desc: "Unlocks Specialist Appointment booking & full Doctor Rx • Locks when unpaid/revoked",
+    unlocks: "Specialist Appointments & Rx",
+    to: "/appointments",
     fee: 800,
   },
   {
     label: "Emergency ER Priority Triage",
-    desc: "Fast-track emergency room intake and acute stabilization",
+    desc: "Unlocks Priority ER & Ambulance dispatch • Locks when unpaid/revoked",
+    unlocks: "Priority ER & Ambulance",
+    to: "/emergency",
     fee: 1500,
   },
   {
     label: "Complete Diagnostic Blood Panel",
-    desc: "CBC, lipid profile, glucose, and metabolic screening",
+    desc: "Unlocks Diagnostic Lab & Health Records • Locks when unpaid/revoked",
+    unlocks: "Diagnostic Lab & Records",
+    to: "/records",
     fee: 1200,
   },
   {
     label: "Follow-Up Review Visit",
-    desc: "Post-treatment review and medication adjustment",
+    desc: "Unlocks Specialist Follow-Up slot booking • Locks when unpaid/revoked",
+    unlocks: "Specialist Appointments & Rx",
+    to: "/appointments",
     fee: 500,
   },
 ];
@@ -57,19 +65,19 @@ export default function PatientPayments() {
     if (status === "success") {
       setBanner({
         type: "success",
-        text: "Payment completed and verified via SSLCommerz Sandbox!",
+        text: "Payment completed! Your service access pass is now UNLOCKED.",
       });
       setSearchParams({}, { replace: true });
     } else if (status === "failed") {
       setBanner({
         type: "error",
-        text: "Payment failed at the gateway. No amount was charged.",
+        text: "Payment failed at the gateway. Feature access remains LOCKED.",
       });
       setSearchParams({}, { replace: true });
     } else if (status === "cancelled") {
       setBanner({
         type: "error",
-        text: "Payment was cancelled by user.",
+        text: "Payment was cancelled. Feature access remains LOCKED.",
       });
       setSearchParams({}, { replace: true });
     }
@@ -112,6 +120,28 @@ export default function PatientPayments() {
     }
   };
 
+  const handleRemovePass = async paymentId => {
+    setBanner({ type: "", text: "" });
+    try {
+      const token = await currentUser.getIdToken();
+      const res = await axios.patch(
+        `${API_BASE}/payments/${paymentId}/revoke`,
+        {},
+        { headers: { Authorization: `Bearer ${token}` } },
+      );
+      setBanner({
+        type: "error",
+        text: res.data?.message || "Pass access removed and feature locked.",
+      });
+      loadPayments();
+    } catch (err) {
+      setBanner({
+        type: "error",
+        text: err.response?.data?.message || "Failed to remove pass access.",
+      });
+    }
+  };
+
   const handleClearPending = async () => {
     try {
       const token = await currentUser.getIdToken();
@@ -124,21 +154,130 @@ export default function PatientPayments() {
     }
   };
 
+  const hasConsultationAccess = payments.some(
+    p =>
+      p.status === "paid" &&
+      ["General Specialist Consultation", "Follow-Up Review Visit"].includes(
+        p.serviceTitle,
+      ),
+  );
+  const hasERAccess = payments.some(
+    p =>
+      p.status === "paid" && p.serviceTitle === "Emergency ER Priority Triage",
+  );
+  const hasLabAccess = payments.some(
+    p =>
+      p.status === "paid" &&
+      p.serviceTitle === "Complete Diagnostic Blood Panel",
+  );
   const hasPending = payments.some(p => p.status === "pending");
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-8">
-      <div className="mb-8">
+      <div className="mb-6">
         <span className="text-[11px] font-black uppercase tracking-widest text-[#1B5E4A]">
-          Patient Billing & Instant Checkout
+          Patient Billing & Feature Access Control
         </span>
         <h1 className="text-3xl font-extrabold text-slate-900 mt-1">
           Consultation & Medical Payments
         </h1>
         <p className="text-sm text-slate-600">
-          Select a medical service and pay securely via SSLCommerz (Card, bKash,
-          or Nagad).
+          Paid services unlock clinical modules; unpaid or revoked passes lock
+          access automatically.
         </p>
+      </div>
+
+      {/* What Payment Unlocks vs Locks */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-6">
+        <div
+          className={`p-4 rounded-2xl border text-xs flex items-center justify-between ${
+            hasConsultationAccess
+              ? "bg-emerald-50 border-emerald-200 text-emerald-950"
+              : "bg-slate-100 border-slate-200 text-slate-600"
+          }`}
+        >
+          <div>
+            <p className="font-extrabold">Specialist Appointments & Rx</p>
+            <p className="text-[11px] opacity-80 mt-0.5">
+              {hasConsultationAccess
+                ? "Active pass grants booking & Rx access"
+                : "Locked until Consultation (৳800) is paid"}
+            </p>
+          </div>
+          <div className="text-right shrink-0 ml-2">
+            <span className="font-black uppercase text-[10px] block">
+              {hasConsultationAccess ? "UNLOCKED" : "LOCKED"}
+            </span>
+            {hasConsultationAccess && (
+              <Link
+                to="/appointments"
+                className="text-[11px] font-bold underline text-[#1B5E4A]"
+              >
+                Open →
+              </Link>
+            )}
+          </div>
+        </div>
+
+        <div
+          className={`p-4 rounded-2xl border text-xs flex items-center justify-between ${
+            hasERAccess
+              ? "bg-emerald-50 border-emerald-200 text-emerald-950"
+              : "bg-slate-100 border-slate-200 text-slate-600"
+          }`}
+        >
+          <div>
+            <p className="font-extrabold">Priority ER & Ambulance</p>
+            <p className="text-[11px] opacity-80 mt-0.5">
+              {hasERAccess
+                ? "Active pass grants priority ER access"
+                : "Locked until ER Triage (৳1500) is paid"}
+            </p>
+          </div>
+          <div className="text-right shrink-0 ml-2">
+            <span className="font-black uppercase text-[10px] block">
+              {hasERAccess ? "UNLOCKED" : "LOCKED"}
+            </span>
+            {hasERAccess && (
+              <Link
+                to="/emergency"
+                className="text-[11px] font-bold underline text-[#1B5E4A]"
+              >
+                Open →
+              </Link>
+            )}
+          </div>
+        </div>
+
+        <div
+          className={`p-4 rounded-2xl border text-xs flex items-center justify-between ${
+            hasLabAccess
+              ? "bg-emerald-50 border-emerald-200 text-emerald-950"
+              : "bg-slate-100 border-slate-200 text-slate-600"
+          }`}
+        >
+          <div>
+            <p className="font-extrabold">Diagnostic Lab & Records</p>
+            <p className="text-[11px] opacity-80 mt-0.5">
+              {hasLabAccess
+                ? "Active pass grants lab & records access"
+                : "Locked until Blood Panel (৳1200) is paid"}
+            </p>
+          </div>
+          <div className="text-right shrink-0 ml-2">
+            <span className="font-black uppercase text-[10px] block">
+              {hasLabAccess ? "UNLOCKED" : "LOCKED"}
+            </span>
+            {hasLabAccess && (
+              <Link
+                to="/records"
+                className="text-[11px] font-bold underline text-[#1B5E4A]"
+              >
+                Open →
+              </Link>
+            )}
+          </div>
+        </div>
       </div>
 
       {banner.text && (
@@ -154,11 +293,11 @@ export default function PatientPayments() {
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        {/* Left: Service Selection & Instant Checkout Card */}
+        {/* Left: Service Selection & Checkout */}
         <div className="lg:col-span-1 space-y-4">
           <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm space-y-4">
             <h2 className="text-sm font-extrabold uppercase tracking-wider text-slate-400">
-              1. Select Medical Service
+              1. Select Service to Unlock
             </h2>
 
             <div className="space-y-2.5">
@@ -212,16 +351,16 @@ export default function PatientPayments() {
             </button>
 
             <p className="text-[10px] text-center text-slate-400">
-              Secured by SSLCommerz Payment Gateway • Instant Digital Receipt
+              Secured by SSLCommerz Payment Gateway • Instant Pass Activation
             </p>
           </div>
         </div>
 
-        {/* Right: Digital Receipts */}
+        {/* Right: Payment Receipts & Pass Access Controls */}
         <div className="lg:col-span-2 bg-white p-6 rounded-3xl border border-slate-200 shadow-sm">
           <div className="flex items-center justify-between mb-4">
             <h2 className="text-sm font-extrabold uppercase tracking-wider text-slate-400">
-              Verified Payment Receipts
+              Payment Receipts & Access Passes
             </h2>
             {hasPending && (
               <button
@@ -239,7 +378,7 @@ export default function PatientPayments() {
           ) : payments.length === 0 ? (
             <div className="text-center py-16 text-xs text-slate-500">
               No payments recorded yet. Choose a service on the left and click{" "}
-              <strong>Pay Now</strong> to proceed to checkout.
+              <strong>Pay Now</strong> to unlock access.
             </div>
           ) : (
             <div className="space-y-3">
@@ -249,7 +388,7 @@ export default function PatientPayments() {
                   className="p-4 rounded-2xl border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                 >
                   <div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
                       <span className="font-extrabold text-slate-900 text-sm">
                         {p.serviceTitle}
                       </span>
@@ -257,7 +396,9 @@ export default function PatientPayments() {
                         className={`text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full ${
                           p.status === "paid"
                             ? "bg-emerald-100 text-emerald-700"
-                            : p.status === "failed" || p.status === "cancelled"
+                            : p.status === "revoked" ||
+                                p.status === "failed" ||
+                                p.status === "cancelled"
                               ? "bg-red-100 text-red-700"
                               : "bg-amber-100 text-amber-800"
                         }`}
@@ -271,13 +412,24 @@ export default function PatientPayments() {
                     </p>
                   </div>
 
-                  <div className="text-right">
-                    <span className="text-base font-black text-slate-900">
-                      ৳{p.amount}
-                    </span>
-                    <span className="block text-[10px] text-slate-400">
-                      {new Date(p.createdAt).toLocaleString()}
-                    </span>
+                  <div className="flex items-center gap-4">
+                    {p.status === "paid" && (
+                      <button
+                        type="button"
+                        onClick={() => handleRemovePass(p._id)}
+                        className="px-3 py-1.5 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 font-bold text-[11px] border border-red-200 transition cursor-pointer"
+                      >
+                        Remove Access
+                      </button>
+                    )}
+                    <div className="text-right">
+                      <span className="text-base font-black text-slate-900">
+                        ৳{p.amount}
+                      </span>
+                      <span className="block text-[10px] text-slate-400">
+                        {new Date(p.createdAt).toLocaleString()}
+                      </span>
+                    </div>
                   </div>
                 </div>
               ))}

@@ -63,7 +63,6 @@ export const initSSLPayment = async (req, res) => {
       status: "pending",
     });
 
-    // Attempt live SSLCommerz Sandbox if valid credentials are configured
     const storeId = (process.env.SSL_STORE_ID || "").trim();
     const storePass = (process.env.SSL_STORE_PASS || "").trim();
 
@@ -105,7 +104,6 @@ export const initSSLPayment = async (req, res) => {
       }
     }
 
-    // Redirect to interactive hosted checkout page (Card / bKash / Nagad)
     return res.status(200).json({
       gatewayUrl: `${BACKEND_URL}/api/payments/ssl/checkout?tran_id=${encodeURIComponent(tranId)}`,
     });
@@ -115,7 +113,7 @@ export const initSSLPayment = async (req, res) => {
   }
 };
 
-// GET /api/payments/ssl/checkout (Interactive Card / bKash / Nagad Checkout Page)
+// GET /api/payments/ssl/checkout
 export const renderSandboxCheckout = async (req, res) => {
   try {
     const tranId = req.query.tran_id;
@@ -275,7 +273,65 @@ export const getMyPayments = async (req, res) => {
   }
 };
 
-// DELETE /api/payments/pending (Patient only - clears old abandoned pending attempts)
+// GET /api/payments/entitlements (Patient only - what features are unlocked vs locked)
+export const getMyEntitlements = async (req, res) => {
+  try {
+    const paidPayments = await Payment.find({
+      $or: [{ patientUid: req.user.uid }, { patientEmail: req.user.email }],
+      status: "paid",
+    });
+
+    const paidServices = [...new Set(paidPayments.map(p => p.serviceTitle))];
+
+    res.status(200).json({
+      entitlements: {
+        canBookConsultation:
+          paidServices.includes("General Specialist Consultation") ||
+          paidServices.includes("Follow-Up Review Visit"),
+        canRequestPriorityER: paidServices.includes(
+          "Emergency ER Priority Triage",
+        ),
+        canAccessLabRecords: paidServices.includes(
+          "Complete Diagnostic Blood Panel",
+        ),
+        paidServices,
+      },
+    });
+  } catch (error) {
+    console.error("Entitlements Error:", error.message);
+    res.status(500).json({ message: "Failed to fetch access entitlements." });
+  }
+};
+
+// PATCH /api/payments/:id/revoke (Patient can forfeit/remove their own pass access)
+export const revokeMyPass = async (req, res) => {
+  try {
+    const payment = await Payment.findOneAndUpdate(
+      {
+        _id: req.params.id,
+        $or: [{ patientUid: req.user.uid }, { patientEmail: req.user.email }],
+        status: "paid",
+      },
+      { $set: { status: "revoked" } },
+      { new: true },
+    );
+
+    if (!payment) {
+      return res
+        .status(404)
+        .json({ message: "Paid pass not found for your account." });
+    }
+
+    res.status(200).json({
+      message: `Removed unlocked access for "${payment.serviceTitle}".`,
+      payment,
+    });
+  } catch (error) {
+    res.status(500).json({ message: "Failed to remove pass access." });
+  }
+};
+
+// DELETE /api/payments/pending (Patient only)
 export const clearPendingPayments = async (req, res) => {
   try {
     await Payment.deleteMany({
@@ -285,5 +341,44 @@ export const clearPendingPayments = async (req, res) => {
     res.status(200).json({ message: "Cleared incomplete pending attempts." });
   } catch (error) {
     res.status(500).json({ message: "Failed to clear pending attempts." });
+  }
+};
+
+// GET /api/payments/admin/all (Admin only)
+export const getAllPayments = async (req, res) => {
+  try {
+    const payments = await Payment.find().sort({ createdAt: -1 });
+    res.status(200).json({ payments });
+  } catch (error) {
+    res.status(500).json({ message: "Failed to load all payments." });
+  }
+};
+
+// PATCH /api/payments/admin/:id/status (Admin only - approve/revoke/restore access)
+export const adminUpdatePaymentStatus = async (req, res) => {
+  try {
+    const { status } = req.body;
+    if (
+      !["paid", "revoked", "cancelled", "failed", "pending"].includes(status)
+    ) {
+      return res.status(400).json({ message: "Invalid status." });
+    }
+
+    const payment = await Payment.findByIdAndUpdate(
+      req.params.id,
+      { $set: { status } },
+      { new: true },
+    );
+
+    if (!payment) {
+      return res.status(404).json({ message: "Payment record not found." });
+    }
+
+    res.status(200).json({
+      message: `Updated payment status to ${status.toUpperCase()}.`,
+      payment,
+    });
+  } catch (error) {
+    res.status(500).json({ message: "Failed to update payment status." });
   }
 };
