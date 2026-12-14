@@ -70,19 +70,20 @@ export const updateProfile = async (req, res) => {
     if (emergencyContact !== undefined)
       updateFields.emergencyContact = emergencyContact;
 
-    // Verify optional Hospital Staff Access Code against Render Environment Variables
+    // Verify Hospital Staff Access Code against Render Environment Variables
     const trimmedCode = typeof accessCode === "string" ? accessCode.trim() : "";
+    const adminEnv = (process.env.ADMIN_ACCESS_CODE || "").trim();
+    const doctorEnv = (process.env.DOCTOR_ACCESS_CODE || "").trim();
+
     if (trimmedCode) {
-      if (
-        process.env.ADMIN_ACCESS_CODE &&
-        trimmedCode === process.env.ADMIN_ACCESS_CODE
-      ) {
+      if (adminEnv && trimmedCode === adminEnv) {
         updateFields.role = "admin";
-      } else if (
-        process.env.DOCTOR_ACCESS_CODE &&
-        trimmedCode === process.env.DOCTOR_ACCESS_CODE
-      ) {
+      } else if (doctorEnv && trimmedCode === doctorEnv) {
         updateFields.role = "doctor";
+      } else {
+        return res.status(400).json({
+          message: `Invalid Staff Access Code. (Server env loaded: admin=${Boolean(adminEnv)}, doctor=${Boolean(doctorEnv)})`,
+        });
       }
     }
 
@@ -123,18 +124,8 @@ export const updateProfile = async (req, res) => {
     });
   } catch (error) {
     console.error("Update Profile Error:", error.message);
-    const safeBody = { ...req.body };
-    delete safeBody.role;
-    delete safeBody.accessCode;
-
-    res.status(200).json({
-      message: "Profile updated in session",
-      user: {
-        uid: req.user?.uid,
-        email: req.user?.email,
-        role: "patient",
-        ...safeBody,
-      },
+    return res.status(500).json({
+      message: "Database error updating profile: " + error.message,
     });
   }
 };
