@@ -31,13 +31,7 @@ const paymentSchema = new mongoose.Schema(
     },
     method: {
       type: String,
-      enum: ["bKash", "Nagad", "Rocket", "Bank Transfer"],
-      required: true,
-    },
-    senderPhone: {
-      type: String,
-      required: true,
-      trim: true,
+      default: "SSLCommerz",
     },
     transactionId: {
       type: String,
@@ -46,14 +40,14 @@ const paymentSchema = new mongoose.Schema(
       uppercase: true,
       trim: true,
     },
-    status: {
-      type: String,
-      enum: ["pending", "paid", "rejected"],
-      default: "pending",
-    },
-    verifiedBy: {
+    bankTranId: {
       type: String,
       default: "",
+    },
+    status: {
+      type: String,
+      enum: ["pending", "paid", "failed", "cancelled"],
+      default: "pending",
     },
   },
   { timestamps: true },

@@ -1,25 +1,30 @@
 import express from "express";
 import { verifyToken, authorizeRoles } from "../middleware/authMiddleware.js";
 import {
-  submitPayment,
+  initSSLPayment,
+  sslSuccess,
+  sslFail,
+  sslCancel,
   getMyPayments,
-  getAllPayments,
-  updatePaymentStatus,
 } from "../controllers/paymentController.js";
 
 const router = express.Router();
 
-// Strictly PATIENT-only payment endpoints
-router.post("/", verifyToken, authorizeRoles("patient"), submitPayment);
+// Strictly PATIENT-only routes
+router.post(
+  "/ssl/init",
+  verifyToken,
+  authorizeRoles("patient"),
+  initSSLPayment,
+);
 router.get("/my", verifyToken, authorizeRoles("patient"), getMyPayments);
 
-// Strictly ADMIN-only verification endpoints
-router.get("/admin/all", verifyToken, authorizeRoles("admin"), getAllPayments);
-router.patch(
-  "/admin/:id/status",
-  verifyToken,
-  authorizeRoles("admin"),
-  updatePaymentStatus,
-);
+// Public SSLCommerz gateway redirect callbacks (POST & GET)
+router.post("/ssl/success", sslSuccess);
+router.get("/ssl/success", sslSuccess);
+router.post("/ssl/fail", sslFail);
+router.get("/ssl/fail", sslFail);
+router.post("/ssl/cancel", sslCancel);
+router.get("/ssl/cancel", sslCancel);
 
 export default router;

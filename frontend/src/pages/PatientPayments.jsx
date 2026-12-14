@@ -1,30 +1,41 @@
 import { useState, useEffect } from "react";
+import { useSearchParams } from "react-router-dom";
 import axios from "axios";
 import { useAuth } from "../context/AuthContext";
 
 const API_BASE = "https://true-care-i4or.onrender.com/api";
 
 const SERVICES = [
-  { label: "General Specialist Consultation", fee: 800 },
-  { label: "Emergency ER Priority Triage", fee: 1500 },
-  { label: "Lab & Diagnostic Blood Panel", fee: 1200 },
-  { label: "Follow-Up Video / Clinic Visit", fee: 500 },
+  {
+    label: "General Specialist Consultation",
+    desc: "1-on-1 outpatient or telemedicine consultation with digital prescription",
+    fee: 800,
+  },
+  {
+    label: "Emergency ER Priority Triage",
+    desc: "Fast-track emergency room intake and acute stabilization",
+    fee: 1500,
+  },
+  {
+    label: "Complete Diagnostic Blood Panel",
+    desc: "CBC, lipid profile, glucose, and metabolic screening",
+    fee: 1200,
+  },
+  {
+    label: "Follow-Up Review Visit",
+    desc: "Post-treatment review and medication adjustment",
+    fee: 500,
+  },
 ];
 
 export default function PatientPayments() {
   const { currentUser } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [payments, setPayments] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [submitting, setSubmitting] = useState(false);
-  const [feedback, setFeedback] = useState({ type: "", text: "" });
-
-  const [form, setForm] = useState({
-    serviceTitle: SERVICES[0].label,
-    amount: SERVICES[0].fee,
-    method: "bKash",
-    senderPhone: "",
-    transactionId: "",
-  });
+  const [redirecting, setRedirecting] = useState(false);
+  const [selectedService, setSelectedService] = useState(SERVICES[0]);
+  const [banner, setBanner] = useState({ type: "", text: "" });
 
   const loadPayments = async () => {
     if (!currentUser) return;
@@ -35,50 +46,69 @@ export default function PatientPayments() {
       });
       setPayments(res.data?.payments || []);
     } catch (err) {
-      console.error("Failed to fetch payments:", err);
+      console.error("Failed to load payments:", err);
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
+    const status = searchParams.get("payment");
+    if (status === "success") {
+      setBanner({
+        type: "success",
+        text: "Payment completed and verified automatically via SSLCommerz!",
+      });
+      setSearchParams({}, { replace: true });
+    } else if (status === "failed") {
+      setBanner({
+        type: "error",
+        text: "Payment failed at the gateway. No amount was charged.",
+      });
+      setSearchParams({}, { replace: true });
+    } else if (status === "cancelled") {
+      setBanner({
+        type: "error",
+        text: "Payment was cancelled.",
+      });
+      setSearchParams({}, { replace: true });
+    }
+
     loadPayments();
   }, [currentUser]);
 
-  const handleServiceChange = selectedLabel => {
-    const found = SERVICES.find(s => s.label === selectedLabel);
-    setForm({
-      ...form,
-      serviceTitle: selectedLabel,
-      amount: found ? found.fee : form.amount,
-    });
-  };
-
-  const handleSubmit = async e => {
-    e.preventDefault();
-    setSubmitting(true);
-    setFeedback({ type: "", text: "" });
+  const handlePayNow = async () => {
+    setRedirecting(true);
+    setBanner({ type: "", text: "" });
 
     try {
       const token = await currentUser.getIdToken();
-      const res = await axios.post(`${API_BASE}/payments`, form, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      setFeedback({
-        type: "success",
-        text: res.data?.message || "Payment submitted for verification!",
-      });
-      setForm({ ...form, senderPhone: "", transactionId: "" });
-      loadPayments();
+      const res = await axios.post(
+        `${API_BASE}/payments/ssl/init`,
+        {
+          serviceTitle: selectedService.label,
+          amount: selectedService.fee,
+        },
+        { headers: { Authorization: `Bearer ${token}` } },
+      );
+
+      if (res.data?.gatewayUrl) {
+        window.location.href = res.data.gatewayUrl;
+      } else {
+        setBanner({
+          type: "error",
+          text: "Could not obtain payment gateway URL.",
+        });
+        setRedirecting(false);
+      }
     } catch (err) {
-      setFeedback({
+      setBanner({
         type: "error",
         text:
           err.response?.data?.message ||
-          "Failed to submit payment. Please check details.",
+          "Unable to connect to SSLCommerz gateway.",
       });
-    } finally {
-      setSubmitting(false);
+      setRedirecting(false);
     }
   };
 
@@ -86,171 +116,105 @@ export default function PatientPayments() {
     <div className="max-w-6xl mx-auto px-4 py-8">
       <div className="mb-8">
         <span className="text-[11px] font-black uppercase tracking-widest text-[#1B5E4A]">
-          Patient Billing Portal
+          Patient Billing & Instant Checkout
         </span>
         <h1 className="text-3xl font-extrabold text-slate-900 mt-1">
           Consultation & Medical Payments
         </h1>
         <p className="text-sm text-slate-600">
-          Pay consultation or diagnostic fees via bKash, Nagad, or Rocket and
-          submit your Transaction ID for instant verification.
+          Select a medical service and pay securely via SSLCommerz (bKash,
+          Nagad, Rocket, Visa, or Mastercard).
         </p>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        {/* Left: Payment Instructions + Form */}
-        <div className="lg:col-span-1 space-y-5">
-          <div className="bg-slate-900 text-white p-5 rounded-3xl shadow-md space-y-2">
-            <span className="text-[10px] font-black uppercase tracking-widest text-emerald-400">
-              Official Hospital Accounts (Send Money)
-            </span>
-            <p className="text-xs text-slate-300 leading-relaxed">
-              Send the exact fee to any of our official mobile banking accounts
-              below, then enter your <strong>TrxID</strong> to confirm:
-            </p>
-            <div className="pt-2 space-y-1.5 text-xs font-mono">
-              <div className="flex justify-between bg-slate-800 px-3 py-2 rounded-xl">
-                <span className="text-pink-400 font-bold">
-                  bKash (Personal)
-                </span>
-                <span>01700-000000</span>
-              </div>
-              <div className="flex justify-between bg-slate-800 px-3 py-2 rounded-xl">
-                <span className="text-orange-400 font-bold">
-                  Nagad (Personal)
-                </span>
-                <span>01700-000000</span>
-              </div>
-              <div className="flex justify-between bg-slate-800 px-3 py-2 rounded-xl">
-                <span className="text-purple-400 font-bold">Rocket</span>
-                <span>01700-0000009</span>
-              </div>
-            </div>
-          </div>
+      {banner.text && (
+        <div
+          className={`p-4 rounded-2xl mb-6 text-xs font-bold ${
+            banner.type === "success"
+              ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
+              : "bg-red-50 text-red-700 border border-red-200"
+          }`}
+        >
+          {banner.text}
+        </div>
+      )}
 
-          <form
-            onSubmit={handleSubmit}
-            className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm space-y-4"
-          >
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        {/* Left: Service Selection & Instant Checkout Card */}
+        <div className="lg:col-span-1 space-y-4">
+          <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm space-y-4">
             <h2 className="text-sm font-extrabold uppercase tracking-wider text-slate-400">
-              Submit Payment Receipt
+              1. Select Medical Service
             </h2>
 
-            {feedback.text && (
-              <div
-                className={`p-3 rounded-xl text-xs font-bold ${
-                  feedback.type === "success"
-                    ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
-                    : "bg-red-50 text-red-700 border border-red-200"
-                }`}
-              >
-                {feedback.text}
-              </div>
-            )}
-
-            <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
-                Medical Service
-              </label>
-              <select
-                value={form.serviceTitle}
-                onChange={e => handleServiceChange(e.target.value)}
-                className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-800 outline-none focus:ring-2 focus:ring-[#1B5E4A]"
-              >
-                {SERVICES.map(s => (
-                  <option key={s.label} value={s.label}>
-                    {s.label} — ৳{s.fee}
-                  </option>
-                ))}
-              </select>
+            <div className="space-y-2.5">
+              {SERVICES.map(service => {
+                const active = selectedService.label === service.label;
+                return (
+                  <button
+                    key={service.label}
+                    type="button"
+                    onClick={() => setSelectedService(service)}
+                    className={`w-full text-left p-3.5 rounded-2xl border transition cursor-pointer ${
+                      active
+                        ? "border-[#1B5E4A] bg-emerald-50/50 ring-2 ring-[#1B5E4A]/20"
+                        : "border-slate-200 hover:border-slate-300 bg-slate-50/50"
+                    }`}
+                  >
+                    <div className="flex justify-between items-center">
+                      <span className="font-extrabold text-xs text-slate-900">
+                        {service.label}
+                      </span>
+                      <span className="font-black text-sm text-[#1B5E4A]">
+                        ৳{service.fee}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-500 mt-1 leading-relaxed">
+                      {service.desc}
+                    </p>
+                  </button>
+                );
+              })}
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
-                  Amount (BDT)
-                </label>
-                <input
-                  type="number"
-                  required
-                  min="1"
-                  value={form.amount}
-                  onChange={e => setForm({ ...form, amount: e.target.value })}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-800 outline-none focus:ring-2 focus:ring-[#1B5E4A]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
-                  Method
-                </label>
-                <select
-                  value={form.method}
-                  onChange={e => setForm({ ...form, method: e.target.value })}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-800 outline-none focus:ring-2 focus:ring-[#1B5E4A]"
-                >
-                  <option value="bKash">bKash</option>
-                  <option value="Nagad">Nagad</option>
-                  <option value="Rocket">Rocket</option>
-                  <option value="Bank Transfer">Bank Transfer</option>
-                </select>
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
-                Sender Mobile Number
-              </label>
-              <input
-                type="text"
-                required
-                value={form.senderPhone}
-                onChange={e =>
-                  setForm({ ...form, senderPhone: e.target.value })
-                }
-                placeholder="e.g. 017XXXXXXXX"
-                className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-800 outline-none focus:ring-2 focus:ring-[#1B5E4A]"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
-                Transaction ID (TrxID)
-              </label>
-              <input
-                type="text"
-                required
-                value={form.transactionId}
-                onChange={e =>
-                  setForm({ ...form, transactionId: e.target.value })
-                }
-                placeholder="e.g. BHG79K2L9P"
-                className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono uppercase text-slate-800 outline-none focus:ring-2 focus:ring-[#1B5E4A]"
-              />
+            <div className="pt-3 border-t border-slate-100 flex justify-between items-center">
+              <span className="text-xs font-bold text-slate-500">
+                Total Payable
+              </span>
+              <span className="text-2xl font-black text-slate-900">
+                ৳{selectedService.fee}
+              </span>
             </div>
 
             <button
-              type="submit"
-              disabled={submitting}
-              className="w-full py-3 bg-[#1B5E4A] hover:bg-[#154b3b] text-white font-bold rounded-xl text-xs transition cursor-pointer disabled:opacity-50"
+              type="button"
+              onClick={handlePayNow}
+              disabled={redirecting}
+              className="w-full py-3.5 bg-[#1B5E4A] hover:bg-[#154b3b] text-white font-bold rounded-xl text-xs uppercase tracking-wider transition shadow-md cursor-pointer disabled:opacity-50"
             >
-              {submitting ? "Submitting..." : "Verify & Submit Payment"}
+              {redirecting
+                ? "Redirecting to SSLCommerz..."
+                : "Pay Now (bKash / Nagad / Card)"}
             </button>
-          </form>
+
+            <p className="text-[10px] text-center text-slate-400">
+              Secured by SSLCommerz Payment Gateway • Instant Digital Receipt
+            </p>
+          </div>
         </div>
 
-        {/* Right: Patient Payment History & Digital Receipts */}
+        {/* Right: Digital Receipts */}
         <div className="lg:col-span-2 bg-white p-6 rounded-3xl border border-slate-200 shadow-sm">
           <h2 className="text-sm font-extrabold uppercase tracking-wider text-slate-400 mb-4">
-            Your Payment History & Digital Receipts
+            Verified Payment Receipts
           </h2>
 
           {loading ? (
             <p className="text-xs text-slate-500">Loading receipts...</p>
           ) : payments.length === 0 ? (
-            <div className="text-center py-12 text-xs text-slate-500">
-              No payments submitted yet. Use the form on the left to pay for a
-              consultation.
+            <div className="text-center py-16 text-xs text-slate-500">
+              No payments recorded yet. Choose a service on the left and click{" "}
+              <strong>Pay Now</strong> to test checkout.
             </div>
           ) : (
             <div className="space-y-3">
@@ -268,7 +232,7 @@ export default function PatientPayments() {
                         className={`text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full ${
                           p.status === "paid"
                             ? "bg-emerald-100 text-emerald-700"
-                            : p.status === "rejected"
+                            : p.status === "failed" || p.status === "cancelled"
                               ? "bg-red-100 text-red-700"
                               : "bg-amber-100 text-amber-800"
                         }`}
@@ -277,8 +241,7 @@ export default function PatientPayments() {
                       </span>
                     </div>
                     <p className="text-xs text-slate-500 mt-1">
-                      Method: <strong>{p.method}</strong> ({p.senderPhone}) •
-                      TrxID:{" "}
+                      Gateway: <strong>{p.method}</strong> • Ref:{" "}
                       <strong className="font-mono">{p.transactionId}</strong>
                     </p>
                   </div>
@@ -288,7 +251,7 @@ export default function PatientPayments() {
                       ৳{p.amount}
                     </span>
                     <span className="block text-[10px] text-slate-400">
-                      {new Date(p.createdAt).toLocaleDateString()}
+                      {new Date(p.createdAt).toLocaleString()}
                     </span>
                   </div>
                 </div>
