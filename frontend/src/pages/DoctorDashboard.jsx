@@ -4,6 +4,33 @@ import { useAuth } from "../context/AuthContext";
 
 const API_BASE = "https://true-care-i4or.onrender.com/api";
 
+// Safely convert prescription (whether string or object) into readable text
+function formatPrescriptionText(rx) {
+  if (!rx) return "";
+  if (typeof rx === "string") return rx;
+  if (typeof rx === "object") {
+    const parts = [];
+    if (rx.diagnosisSummary) parts.push(`Diagnosis: ${rx.diagnosisSummary}`);
+    if (Array.isArray(rx.medications) && rx.medications.length > 0) {
+      const meds = rx.medications
+        .map(m =>
+          typeof m === "string"
+            ? m
+            : [m.name, m.dosage, m.frequency, m.duration]
+                .filter(Boolean)
+                .join(" - "),
+        )
+        .join(", ");
+      parts.push(`Medications: ${meds}`);
+    } else if (typeof rx.medications === "string" && rx.medications) {
+      parts.push(`Medications: ${rx.medications}`);
+    }
+    if (rx.doctorAdvice) parts.push(`Advice: ${rx.doctorAdvice}`);
+    return parts.join(" | ");
+  }
+  return String(rx);
+}
+
 export default function DoctorDashboard() {
   const { currentUser, dbUser } = useAuth();
   const [appointments, setAppointments] = useState([]);
@@ -42,10 +69,21 @@ export default function DoctorDashboard() {
 
   const handleOpenConsult = appt => {
     setSelectedId(appt._id);
+    const rxObj =
+      appt.prescription && typeof appt.prescription === "object"
+        ? appt.prescription
+        : null;
+
     setForm({
-      diagnosis: appt.diagnosis || "",
-      prescription: appt.prescription || "",
-      doctorNotes: appt.doctorNotes || "",
+      diagnosis: appt.diagnosis || rxObj?.diagnosisSummary || "",
+      prescription: rxObj
+        ? Array.isArray(rxObj.medications)
+          ? rxObj.medications
+              .map(m => (typeof m === "string" ? m : m.name || ""))
+              .join(", ")
+          : rxObj.medications || ""
+        : appt.prescription || "",
+      doctorNotes: appt.doctorNotes || rxObj?.doctorAdvice || "",
     });
     setFeedback({ type: "", text: "" });
   };
@@ -121,52 +159,56 @@ export default function DoctorDashboard() {
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2 space-y-4">
-            {appointments.map(appt => (
-              <div
-                key={appt._id}
-                className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-              >
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-extrabold text-slate-900 text-base">
-                      {appt.patientName || appt.patientEmail || "Patient"}
-                    </span>
-                    <span
-                      className={`text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full ${
-                        appt.status === "completed"
-                          ? "bg-emerald-100 text-emerald-700"
-                          : "bg-amber-100 text-amber-800"
-                      }`}
-                    >
-                      {appt.status || "scheduled"}
-                    </span>
-                  </div>
-                  <p className="text-xs text-slate-500 mt-1">
-                    Department: <strong>{appt.department || "General"}</strong>{" "}
-                    • Date: {appt.date || "Today"} {appt.time || ""}
-                  </p>
-                  {appt.reason && (
-                    <p className="text-xs text-slate-700 mt-2 bg-slate-50 p-2.5 rounded-xl">
-                      <strong>Symptoms / Reason:</strong> {appt.reason}
-                    </p>
-                  )}
-                  {appt.prescription && (
-                    <p className="text-xs text-emerald-800 mt-2 bg-emerald-50 p-2.5 rounded-xl">
-                      <strong>Rx Issued:</strong> {appt.prescription}
-                    </p>
-                  )}
-                </div>
-
-                <button
-                  onClick={() => handleOpenConsult(appt)}
-                  className="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl text-xs transition shrink-0 cursor-pointer"
+            {appointments.map(appt => {
+              const rxText = formatPrescriptionText(appt.prescription);
+              return (
+                <div
+                  key={appt._id}
+                  className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4"
                 >
-                  {appt.status === "completed"
-                    ? "Edit Prescription"
-                    : "Consult & Prescribe"}
-                </button>
-              </div>
-            ))}
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-extrabold text-slate-900 text-base">
+                        {appt.patientName || appt.patientEmail || "Patient"}
+                      </span>
+                      <span
+                        className={`text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full ${
+                          appt.status === "completed"
+                            ? "bg-emerald-100 text-emerald-700"
+                            : "bg-amber-100 text-amber-800"
+                        }`}
+                      >
+                        {appt.status || "scheduled"}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-500 mt-1">
+                      Department:{" "}
+                      <strong>{appt.department || "General"}</strong> • Date:{" "}
+                      {appt.date || "Today"} {appt.time || ""}
+                    </p>
+                    {appt.reason && (
+                      <p className="text-xs text-slate-700 mt-2 bg-slate-50 p-2.5 rounded-xl">
+                        <strong>Symptoms / Reason:</strong> {appt.reason}
+                      </p>
+                    )}
+                    {rxText && (
+                      <p className="text-xs text-emerald-800 mt-2 bg-emerald-50 p-2.5 rounded-xl">
+                        <strong>Rx Issued:</strong> {rxText}
+                      </p>
+                    )}
+                  </div>
+
+                  <button
+                    onClick={() => handleOpenConsult(appt)}
+                    className="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl text-xs transition shrink-0 cursor-pointer"
+                  >
+                    {appt.status === "completed"
+                      ? "Edit Prescription"
+                      : "Consult & Prescribe"}
+                  </button>
+                </div>
+              );
+            })}
           </div>
 
           <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm h-fit">
