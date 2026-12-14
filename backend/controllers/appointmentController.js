@@ -1,105 +1,83 @@
 import Appointment from "../models/Appointment.js";
 
-// POST /api/appointments
+// POST /api/appointments (Patient only)
 export const createAppointment = async (req, res) => {
   try {
-    const uid = req.user?.uid || "demo-uid";
-    const email = req.user?.email || "";
-    const name = req.user?.name || (email ? email.split("@")[0] : "Patient");
-
     const {
-      doctorName,
-      specialty,
+      patientName,
       department,
+      doctorName,
       date,
-      timeSlot,
       time,
       reason,
-      symptoms,
+      consultationType,
     } = req.body;
 
-    const resolvedSpecialty = specialty || department || "General Specialist";
-    const resolvedTimeSlot = timeSlot || time || "09:30 AM";
-    const resolvedReason = reason || symptoms || "General Consultation";
-
-    if (!doctorName || !date || !resolvedReason) {
-      return res.status(400).json({
-        message:
-          "Please select a doctor, preferred date, and reason for visit.",
-      });
-    }
-
-    const newAppointment = await Appointment.create({
-      userId: uid,
-      patientName: name,
-      patientEmail: email,
-      doctorName,
-      specialty: resolvedSpecialty,
+    const appointment = await Appointment.create({
+      patientUid: req.user.uid,
+      patientEmail: req.user.email,
+      patientName: patientName || req.user.name || req.user.email.split("@")[0],
+      department: department || "General Medicine",
+      doctorName: doctorName || "Assigned Specialist",
       date,
-      timeSlot: resolvedTimeSlot,
-      reason: resolvedReason,
-      status: "pending",
+      time,
+      reason,
+      consultationType: consultationType || "In-Person",
+      status: "scheduled",
     });
-
-    const io = req.app.get("io");
-    if (io) {
-      io.emit("appointment_updated", {
-        action: "created",
-        appointment: newAppointment,
-      });
-    }
 
     res.status(201).json({
-      message: "Appointment booked successfully",
-      appointment: newAppointment,
+      message: "Appointment scheduled successfully",
+      appointment,
     });
   } catch (error) {
-    console.error("Create Appointment Error:", error);
-    res.status(500).json({
-      message: "Failed to book appointment: " + error.message,
-    });
+    console.error("Create Appointment Error:", error.message);
+    res.status(500).json({ message: "Failed to book appointment" });
   }
 };
 
-// GET /api/appointments/my
+// GET /api/appointments/my (Patient only)
 export const getMyAppointments = async (req, res) => {
   try {
-    const uid = req.user?.uid;
-    const email = req.user?.email;
-
-    const query = email
-      ? { $or: [{ userId: uid }, { patientEmail: email }] }
-      : { userId: uid };
-
-    const appointments = await Appointment.find(query).sort({ createdAt: -1 });
+    const appointments = await Appointment.find({
+      $or: [{ patientUid: req.user.uid }, { patientEmail: req.user.email }],
+    }).sort({ createdAt: -1 });
 
     res.status(200).json({ appointments });
   } catch (error) {
-    console.error("Get My Appointments Error:", error);
-    res.status(500).json({ message: "Failed to fetch your appointments" });
+    console.error("Get My Appointments Error:", error.message);
+    res.status(500).json({ message: "Failed to fetch appointments" });
   }
 };
 
-// GET /api/appointments (All appointments for Admin / Doctor queue)
-export const getAllAppointments = async (req, res) => {
+// GET /api/appointments/doctor/queue (Doctor only)
+export const getDoctorAppointments = async (req, res) => {
   try {
-    const appointments = await Appointment.find().sort({ createdAt: -1 });
+    const appointments = await Appointment.find()
+      .sort({ createdAt: -1 })
+      .lean();
     res.status(200).json({ appointments });
   } catch (error) {
-    console.error("Get All Appointments Error:", error);
-    res.status(500).json({ message: "Failed to fetch appointments queue" });
+    console.error("Doctor Queue Error:", error.message);
+    res.status(500).json({ message: "Failed to load clinical queue" });
   }
 };
 
-// PATCH /api/appointments/:id/status
-export const updateAppointmentStatus = async (req, res) => {
+// PUT /api/appointments/:id/prescribe (Doctor only)
+export const completeConsultation = async (req, res) => {
   try {
-    const { id } = req.params;
-    const { status } = req.body;
-
+    const { diagnosis, prescription, doctorNotes } = req.body;
     const appointment = await Appointment.findByIdAndUpdate(
-      id,
-      { $set: { status } },
+      req.params.id,
+      {
+        $set: {
+          status: "completed",
+          diagnosis: diagnosis || "",
+          prescription: prescription || "",
+          doctorNotes: doctorNotes || "",
+          reviewedBy: req.user.name || req.user.email,
+        },
+      },
       { new: true },
     );
 
@@ -107,61 +85,12 @@ export const updateAppointmentStatus = async (req, res) => {
       return res.status(404).json({ message: "Appointment not found" });
     }
 
-    const io = req.app.get("io");
-    if (io) {
-      io.emit("appointment_updated", {
-        action: "status_changed",
-        appointment,
-      });
-    }
-
     res.status(200).json({
-      message: `Appointment status updated to ${status}`,
+      message: "Consultation completed and prescription saved",
       appointment,
     });
   } catch (error) {
-    console.error("Update Appointment Status Error:", error);
-    res.status(500).json({ message: "Failed to update appointment status" });
-  }
-};
-
-// POST /api/appointments/:id/prescribe
-export const issuePrescription = async (req, res) => {
-  try {
-    const { id } = req.params;
-    const { diagnosisSummary, doctorAdvice, medications } = req.body;
-
-    const appointment = await Appointment.findById(id);
-    if (!appointment) {
-      return res.status(404).json({ message: "Appointment not found" });
-    }
-
-    appointment.status = "completed";
-    appointment.prescription = {
-      diagnosisSummary: diagnosisSummary || "Clinical Consultation Completed",
-      doctorAdvice: doctorAdvice || "",
-      medications: Array.isArray(medications) ? medications : [],
-      issuedAt: new Date(),
-    };
-
-    await appointment.save();
-
-    const io = req.app.get("io");
-    if (io) {
-      io.emit("appointment_updated", {
-        action: "prescribed",
-        appointment,
-      });
-    }
-
-    res.status(200).json({
-      message: "Digital prescription issued and consultation completed.",
-      appointment,
-    });
-  } catch (error) {
-    console.error("Issue Prescription Error:", error);
-    res.status(500).json({
-      message: "Failed to issue prescription: " + error.message,
-    });
+    console.error("Complete Consultation Error:", error.message);
+    res.status(500).json({ message: "Failed to save prescription" });
   }
 };

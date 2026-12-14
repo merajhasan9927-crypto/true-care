@@ -1,36 +1,30 @@
-import {
-  BrowserRouter as Router,
-  Routes,
-  Route,
-  Navigate,
-} from "react-router-dom";
+import { BrowserRouter as Router, Routes, Route } from "react-router-dom";
 import { AuthProvider } from "./context/AuthContext";
-import ProtectedRoute from "./components/ProtectedRoute";
 import Navbar from "./components/Navbar";
-
+import ProtectedRoute from "./components/ProtectedRoute";
 import Home from "./pages/Home";
 import Auth from "./pages/Auth";
 import Dashboard from "./pages/Dashboard";
-import AiDiagnosis from "./pages/AiDiagnosis";
-import EmergencyMap from "./pages/EmergencyMap";
+import Diagnosis from "./pages/Diagnosis";
+import Emergency from "./pages/Emergency";
 import Appointments from "./pages/Appointments";
-import AdminDashboard from "./pages/AdminDashboard";
+import HealthRecords from "./pages/HealthRecords";
 import Profile from "./pages/Profile";
-import MedicalRecords from "./pages/MedicalRecords";
+import DoctorDashboard from "./pages/DoctorDashboard";
+import AdminDashboard from "./pages/AdminDashboard";
 
 export default function App() {
   return (
     <AuthProvider>
       <Router>
-        <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col font-sans">
+        <div className="min-h-screen bg-slate-50 flex flex-col">
           <Navbar />
           <main className="flex-1">
             <Routes>
-              {/* Public Routes */}
               <Route path="/" element={<Home />} />
               <Route path="/login" element={<Auth />} />
 
-              {/* Protected Patient & Clinical Routes */}
+              {/* Authenticated Routes (All Roles) */}
               <Route
                 path="/dashboard"
                 element={
@@ -43,15 +37,15 @@ export default function App() {
                 path="/diagnosis"
                 element={
                   <ProtectedRoute>
-                    <AiDiagnosis />
+                    <Diagnosis />
                   </ProtectedRoute>
                 }
               />
               <Route
-                path="/emergency-map"
+                path="/emergency"
                 element={
                   <ProtectedRoute>
-                    <EmergencyMap />
+                    <Emergency />
                   </ProtectedRoute>
                 }
               />
@@ -64,6 +58,14 @@ export default function App() {
                 }
               />
               <Route
+                path="/records"
+                element={
+                  <ProtectedRoute>
+                    <HealthRecords />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
                 path="/profile"
                 element={
                   <ProtectedRoute>
@@ -71,27 +73,26 @@ export default function App() {
                   </ProtectedRoute>
                 }
               />
+
+              {/* Doctor-Only Clinical Route */}
               <Route
-                path="/records"
+                path="/doctor"
                 element={
-                  <ProtectedRoute>
-                    <MedicalRecords />
+                  <ProtectedRoute allowedRoles={["doctor"]}>
+                    <DoctorDashboard />
                   </ProtectedRoute>
                 }
               />
 
-              {/* Role-Protected Staff Route */}
+              {/* Admin-Only Hospital Operations Route */}
               <Route
                 path="/admin"
                 element={
-                  <ProtectedRoute allowedRoles={["admin", "doctor"]}>
+                  <ProtectedRoute allowedRoles={["admin"]}>
                     <AdminDashboard />
                   </ProtectedRoute>
                 }
               />
-
-              {/* Fallback */}
-              <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </main>
         </div>

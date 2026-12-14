@@ -199,7 +199,7 @@ export default function Profile() {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           {/* Left Column: Live Emergency ID Card + Staff Access Verification */}
           <div className="space-y-6">
-            <div className="bg-gradient-to-br from-slate-900 to-slate-800 text-white p-6 rounded-3xl shadow-lg border border-slate-700">
+            <div className="bg-linear-to-br from-slate-900 to-slate-800 text-white p-6 rounded-3xl shadow-lg border border-slate-700">
               <div className="flex justify-between items-center border-b border-slate-700 pb-4 mb-4">
                 <div>
                   <span className="text-[10px] font-black uppercase tracking-widest text-red-400 block">

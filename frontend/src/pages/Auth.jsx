@@ -74,7 +74,7 @@ export default function Auth() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50/30 to-slate-100 flex items-center justify-center p-4 sm:p-6">
+    <div className="min-h-screen bg-linear-to-br from-slate-50 via-blue-50/30 to-slate-100 flex items-center justify-center p-4 sm:p-6">
       <div className="max-w-md w-full">
         {/* Brand Header */}
         <div className="text-center mb-8">
@@ -228,11 +228,11 @@ export default function Auth() {
           {loginWithGoogle && (
             <div className="mt-5">
               <div className="relative flex py-2 items-center">
-                <div className="flex-grow border-t border-slate-200"></div>
-                <span className="flex-shrink mx-3 text-slate-400 text-[11px] uppercase font-bold">
+                <div className="grow border-t border-slate-200"></div>
+                <span className="shrink mx-3 text-slate-400 text-[11px] uppercase font-bold">
                   Or continue with
                 </span>
-                <div className="flex-grow border-t border-slate-200"></div>
+                <div className="grow border-t border-slate-200"></div>
               </div>
 
               <button

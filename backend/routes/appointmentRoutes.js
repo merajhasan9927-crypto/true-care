@@ -1,21 +1,30 @@
 import express from "express";
+import { verifyToken, authorizeRoles } from "../middleware/authMiddleware.js";
 import {
   createAppointment,
   getMyAppointments,
-  getAllAppointments,
-  updateAppointmentStatus,
-  issuePrescription,
+  getDoctorAppointments,
+  completeConsultation,
 } from "../controllers/appointmentController.js";
-import { verifyToken } from "../middleware/authMiddleware.js";
 
 const router = express.Router();
 
-router.use(verifyToken);
+// Patient-only routes
+router.post("/", verifyToken, authorizeRoles("patient"), createAppointment);
+router.get("/my", verifyToken, authorizeRoles("patient"), getMyAppointments);
 
-router.post("/", createAppointment);
-router.get("/my", getMyAppointments);
-router.get("/", getAllAppointments);
-router.patch("/:id/status", updateAppointmentStatus);
-router.post("/:id/prescribe", issuePrescription);
+// Doctor-only routes
+router.get(
+  "/doctor/queue",
+  verifyToken,
+  authorizeRoles("doctor"),
+  getDoctorAppointments,
+);
+router.put(
+  "/:id/prescribe",
+  verifyToken,
+  authorizeRoles("doctor"),
+  completeConsultation,
+);
 
 export default router;
