@@ -1,15 +1,19 @@
 import express from "express";
+import { verifyToken } from "../middleware/authMiddleware.js";
+import { requireAIDiagnosisAccess } from "../middleware/paymentGateMiddleware.js";
 import {
-  analyzeSymptoms,
+  diagnoseSymptoms,
   getDiagnosisHistory,
 } from "../controllers/aiController.js";
-import { verifyToken } from "../middleware/authMiddleware.js";
 
 const router = express.Router();
 
-router.use(verifyToken);
-
-router.post("/diagnose", analyzeSymptoms);
-router.get("/history", getDiagnosisHistory);
+router.post(
+  "/diagnose",
+  verifyToken,
+  requireAIDiagnosisAccess,
+  diagnoseSymptoms,
+);
+router.get("/history", verifyToken, getDiagnosisHistory);
 
 export default router;

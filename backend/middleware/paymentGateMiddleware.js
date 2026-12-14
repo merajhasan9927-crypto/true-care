@@ -3,7 +3,7 @@ import User from "../models/User.js";
 
 export const FREE_AI_TRIAL_LIMIT = 10;
 
-// Locks AI Diagnosis after 10 free trials unless user has a paid pass
+// Locks AI Diagnosis after 10 free trials (atomic MongoDB counter), unless paid pass is active
 export const requireAIDiagnosisAccess = async (req, res, next) => {
   try {
     if (req.user?.role === "doctor" || req.user?.role === "admin") {
@@ -27,26 +27,43 @@ export const requireAIDiagnosisAccess = async (req, res, next) => {
       return next();
     }
 
-    const dbUser = await User.findOne({
-      $or: [{ uid: req.user.uid }, { email: req.user.email }],
-    });
-    const used = dbUser?.aiTrialsUsed || 0;
+    const userFilter = {
+      $or: [
+        { uid: req.user.uid },
+        { firebaseUid: req.user.uid },
+        { email: req.user.email },
+      ],
+    };
 
-    if (used >= FREE_AI_TRIAL_LIMIT) {
+    const existingUser = await User.findOne(userFilter);
+    const currentUsed = existingUser?.aiTrialsUsed || 0;
+
+    if (currentUsed >= FREE_AI_TRIAL_LIMIT) {
       return res.status(402).json({
         code: "PAYMENT_REQUIRED",
-        message: `You have used all ${FREE_AI_TRIAL_LIMIT} free AI Diagnosis trials. Purchase a pass in Payments to continue.`,
-        trialsUsed: used,
+        message: `You have used all ${FREE_AI_TRIAL_LIMIT} free AI Diagnosis trials. Purchase a pass in Payments to upgrade and continue.`,
+        trialsUsed: currentUsed,
         trialsRemaining: 0,
       });
     }
 
-    if (dbUser) {
-      dbUser.aiTrialsUsed = used + 1;
-      await dbUser.save();
-    }
+    const updatedUser = await User.findOneAndUpdate(
+      userFilter,
+      {
+        $inc: { aiTrialsUsed: 1 },
+        $setOnInsert: {
+          uid: req.user.uid,
+          email: req.user.email,
+          name: req.user.name || req.user.email?.split("@")[0] || "Patient",
+          role: req.user.role || "patient",
+        },
+      },
+      { new: true, upsert: true },
+    );
 
-    req.trialsRemaining = Math.max(0, FREE_AI_TRIAL_LIMIT - (used + 1));
+    const newUsed = updatedUser?.aiTrialsUsed || currentUsed + 1;
+    req.trialsUsed = newUsed;
+    req.trialsRemaining = Math.max(0, FREE_AI_TRIAL_LIMIT - newUsed);
     next();
   } catch (error) {
     console.error("AI Gate Error:", error.message);
