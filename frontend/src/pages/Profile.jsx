@@ -249,7 +249,8 @@ export default function Profile() {
                   </span>
                   <p className="font-bold text-white">
                     {formData.contactName || "Not configured"}{" "}
-                    {formData.contactRelation && `(${formData.contactRelation})`}
+                    {formData.contactRelation &&
+                      `(${formData.contactRelation})`}
                   </p>
                   <p className="text-slate-300">{formData.contactPhone}</p>
                 </div>
@@ -447,4 +448,42 @@ export default function Profile() {
                           contactRelation: e.target.value,
                         })
                       }
-                      placeholder="e.g. Spouse / Parent
+                      placeholder="e.g. Spouse / Parent"
+                      className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-lg text-sm text-slate-800 focus:ring-2 focus:ring-blue-500 outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 uppercase mb-1">
+                      Emergency Phone
+                    </label>
+                    <input
+                      type="text"
+                      value={formData.contactPhone}
+                      onChange={e =>
+                        setFormData({
+                          ...formData,
+                          contactPhone: e.target.value,
+                        })
+                      }
+                      placeholder="+1 (555) 999-8888"
+                      className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-lg text-sm text-slate-800 focus:ring-2 focus:ring-blue-500 outline-none"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={saving}
+                className="w-full py-3.5 bg-[#1B5E4A] hover:bg-[#154b3b] text-white font-bold rounded-xl text-sm transition shadow-sm cursor-pointer disabled:opacity-50"
+              >
+                {saving ? "Saving Changes..." : "Save Medical ID"}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
