@@ -3,7 +3,7 @@ import User from "../models/User.js";
 
 export const FREE_AI_TRIAL_LIMIT = 10;
 
-// Locks AI Diagnosis after 10 free trials (atomic MongoDB counter), unless paid pass is active
+// Gate for AI Diagnosis: 10 free trials (atomic MongoDB counter), then requires paid pass
 export const requireAIDiagnosisAccess = async (req, res, next) => {
   try {
     if (req.user?.role === "doctor" || req.user?.role === "admin") {
@@ -62,8 +62,25 @@ export const requireAIDiagnosisAccess = async (req, res, next) => {
     );
 
     const newUsed = updatedUser?.aiTrialsUsed || currentUsed + 1;
+    const remaining = Math.max(0, FREE_AI_TRIAL_LIMIT - newUsed);
+
     req.trialsUsed = newUsed;
-    req.trialsRemaining = Math.max(0, FREE_AI_TRIAL_LIMIT - newUsed);
+    req.trialsRemaining = remaining;
+
+    // Attach trialsUsed & trialsRemaining directly to the JSON response
+    const originalJson = res.json.bind(res);
+    res.json = body => {
+      if (body && typeof body === "object" && !Array.isArray(body)) {
+        return originalJson({
+          ...body,
+          trialsUsed: newUsed,
+          trialsRemaining: remaining,
+          trialLimit: FREE_AI_TRIAL_LIMIT,
+        });
+      }
+      return originalJson(body);
+    };
+
     next();
   } catch (error) {
     console.error("AI Gate Error:", error.message);
@@ -71,7 +88,7 @@ export const requireAIDiagnosisAccess = async (req, res, next) => {
   }
 };
 
-// Locks Health Records until a matching paid pass is active
+// Gate for Health Records: requires paid pass (no free trial)
 export const requirePaidService = allowedServices => {
   return async (req, res, next) => {
     try {

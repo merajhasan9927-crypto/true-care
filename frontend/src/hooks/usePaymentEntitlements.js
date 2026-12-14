@@ -24,9 +24,12 @@ export function usePaymentEntitlements() {
     }
     try {
       const token = await currentUser.getIdToken();
-      const res = await axios.get(`${API_BASE}/payments/entitlements`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const res = await axios.get(
+        `${API_BASE}/payments/entitlements?t=${Date.now()}`,
+        {
+          headers: { Authorization: `Bearer ${token}` },
+        },
+      );
       if (res.data?.entitlements) {
         setEntitlements(res.data.entitlements);
       }
@@ -37,9 +40,28 @@ export function usePaymentEntitlements() {
     }
   }, [currentUser]);
 
+  const syncTrialsFromResponse = useCallback(data => {
+    if (typeof data?.trialsRemaining === "number") {
+      setEntitlements(prev => ({
+        ...prev,
+        trialsUsed:
+          typeof data.trialsUsed === "number"
+            ? data.trialsUsed
+            : prev.trialsUsed + 1,
+        trialsRemaining: data.trialsRemaining,
+        canUseAIDiagnosis: prev.hasPaidAIPass || data.trialsRemaining > 0,
+      }));
+    }
+  }, []);
+
   useEffect(() => {
     refreshEntitlements();
   }, [refreshEntitlements]);
 
-  return { entitlements, loading, refreshEntitlements };
+  return {
+    entitlements,
+    loading,
+    refreshEntitlements,
+    syncTrialsFromResponse,
+  };
 }

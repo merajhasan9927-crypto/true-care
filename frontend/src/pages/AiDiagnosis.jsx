@@ -11,6 +11,7 @@ export default function AiDiagnosis() {
     entitlements,
     loading: entitlementsLoading,
     refreshEntitlements,
+    syncTrialsFromResponse,
   } = usePaymentEntitlements();
 
   const [symptomsInput, setSymptomsInput] = useState("");
@@ -20,7 +21,6 @@ export default function AiDiagnosis() {
   const [history, setHistory] = useState([]);
   const [historyLoading, setHistoryLoading] = useState(true);
 
-  // Fetch past diagnosis records
   const fetchHistory = async () => {
     const storageKey = "tc_diagnosis_history";
     const savedLocal = JSON.parse(localStorage.getItem(storageKey) || "[]");
@@ -111,6 +111,9 @@ export default function AiDiagnosis() {
         { symptoms: symptomsList },
         { headers: { Authorization: `Bearer ${token}` } },
       );
+
+      syncTrialsFromResponse(res.data);
+
       const raw = res.data?.diagnosis || res.data || {};
       const actionRaw = String(raw.recommendedAction || "").toLowerCase();
       const normalizedAction = actionRaw.includes("emerg")
@@ -145,6 +148,7 @@ export default function AiDiagnosis() {
     } catch (err) {
       console.error("Diagnosis error:", err);
       if (err?.response?.status === 402) {
+        syncTrialsFromResponse({ trialsRemaining: 0, trialsUsed: 10 });
         await refreshEntitlements();
       }
       alert(err.response?.data?.message || "Failed to analyze symptoms.");

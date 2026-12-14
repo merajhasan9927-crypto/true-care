@@ -21,6 +21,12 @@ function getDistanceKm(lat1, lon1, lat2, lon2) {
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
+function getFacilityBadge(tags = {}) {
+  if (tags.emergency === "yes") return "Emergency Department";
+  if (tags.healthcare === "hospital") return "Hospital";
+  return "24/7 Medical Facility";
+}
+
 export default function EmergencyMap() {
   const { currentUser } = useAuth();
   const [userLoc, setUserLoc] = useState(DEFAULT_LOCATION);
@@ -60,25 +66,27 @@ export default function EmergencyMap() {
           const hLng = el.lon ?? el.center?.lon;
           if (typeof hLat !== "number" || typeof hLng !== "number") return null;
 
+          const tags = el.tags || {};
           const name =
-            el.tags?.name ||
-            el.tags?.["name:en"] ||
-            `Nearby Hospital #${index + 1}`;
+            tags.name || tags["name:en"] || `Nearby Hospital #${index + 1}`;
           const distanceKm = getDistanceKm(lat, lng, hLat, hLng);
           const etaMins = Math.max(5, Math.round((distanceKm / 25) * 60));
-          const phone = el.tags?.phone || el.tags?.["contact:phone"] || "999";
+          const phone = tags.phone || tags["contact:phone"] || "999";
+          const address =
+            tags["addr:full"] ||
+            tags["addr:street"] ||
+            tags["addr:suburb"] ||
+            "Nearby area";
 
           return {
             id: String(el.id || index),
             name,
+            facilityType: getFacilityBadge(tags),
+            address,
             lat: hLat,
             lng: hLng,
             distanceKm: Number(distanceKm.toFixed(1)),
             etaMins,
-            bedsAvailable:
-              Number(el.tags?.beds) > 0
-                ? Math.min(12, Math.max(2, Number(el.tags.beds) % 10))
-                : ((index * 3) % 7) + 2,
             phone,
           };
         })
@@ -93,43 +101,45 @@ export default function EmergencyMap() {
         throw new Error("No OSM hospitals in range");
       }
     } catch {
-      // Nearby fallback list around the active coordinates if Overpass is slow/offline
       const fallback = [
         {
           id: "hosp-1",
           name: "Dhaka Medical College & Hospital (Emergency)",
+          facilityType: "Emergency Department",
+          address: "Secretariat Rd, Dhaka",
           lat: lat + 0.018,
           lng: lng + 0.012,
           distanceKm: Number(
             getDistanceKm(lat, lng, lat + 0.018, lng + 0.012).toFixed(1),
           ),
           etaMins: 14,
-          bedsAvailable: 6,
           phone: "999",
         },
         {
           id: "hosp-2",
-          name: "Asgar Ali / Nearby General Hospital",
-          lat: lat + 0.026,
-          lng: lng - 0.015,
-          distanceKm: Number(
-            getDistanceKm(lat, lng, lat + 0.026, lng - 0.015).toFixed(1),
-          ),
-          etaMins: 18,
-          bedsAvailable: 4,
-          phone: "10663",
-        },
-        {
-          id: "hosp-3",
           name: "Local 24/7 Emergency & Trauma Center",
+          facilityType: "Emergency Department",
+          address: "Nearby Dhaka corridor",
           lat: lat - 0.015,
           lng: lng + 0.022,
           distanceKm: Number(
             getDistanceKm(lat, lng, lat - 0.015, lng + 0.022).toFixed(1),
           ),
           etaMins: 12,
-          bedsAvailable: 5,
           phone: "999",
+        },
+        {
+          id: "hosp-3",
+          name: "Asgar Ali / Nearby General Hospital",
+          facilityType: "Hospital",
+          address: "Gandaria / Jatrabari belt",
+          lat: lat + 0.026,
+          lng: lng - 0.015,
+          distanceKm: Number(
+            getDistanceKm(lat, lng, lat + 0.026, lng - 0.015).toFixed(1),
+          ),
+          etaMins: 18,
+          phone: "10663",
         },
       ].sort((a, b) => a.distanceKm - b.distanceKm);
 
@@ -297,8 +307,14 @@ export default function EmergencyMap() {
 
                     <div className="flex items-center justify-between text-[11px] text-slate-600 mt-2">
                       <span>ETA: ~{hosp.etaMins} mins</span>
-                      <span>Est. Beds: {hosp.bedsAvailable}</span>
+                      <span className="font-semibold text-slate-700">
+                        {hosp.facilityType}
+                      </span>
                     </div>
+
+                    <p className="text-[11px] text-slate-400 mt-1 truncate">
+                      {hosp.address}
+                    </p>
 
                     <div className="flex gap-2 mt-3">
                       <a
