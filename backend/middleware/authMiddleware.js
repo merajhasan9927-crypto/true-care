@@ -1,34 +1,73 @@
-import admin from "firebase-admin";
-import fs from "fs";
-import path from "path";
+import crypto from "crypto";
 import User from "../models/User.js";
 
-// Ensure Firebase Admin is initialized once
-if (!admin.apps.length) {
-  try {
-    const serviceAccountPath =
-      process.env.FIREBASE_SERVICE_ACCOUNT_PATH ||
-      path.resolve("firebase-service-account.json");
+let cachedCerts = null;
+let certsExpiry = 0;
 
-    if (fs.existsSync(serviceAccountPath)) {
-      const serviceAccount = JSON.parse(
-        fs.readFileSync(serviceAccountPath, "utf-8"),
-      );
-      admin.initializeApp({
-        credential: admin.credential.cert(serviceAccount),
-      });
-    } else if (process.env.FIREBASE_SERVICE_ACCOUNT_JSON) {
-      admin.initializeApp({
-        credential: admin.credential.cert(
-          JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON),
-        ),
-      });
-    } else {
-      admin.initializeApp();
-    }
-  } catch (initErr) {
-    console.error("Firebase Admin Init Error:", initErr.message);
+async function getFirebasePublicKeys() {
+  if (cachedCerts && Date.now() < certsExpiry) {
+    return cachedCerts;
   }
+  const res = await fetch(
+    "https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com",
+  );
+  if (!res.ok) {
+    throw new Error("Failed to fetch Firebase public keys");
+  }
+  const cacheControl = res.headers.get("cache-control") || "";
+  const maxAgeMatch = cacheControl.match(/max-age=(\d+)/);
+  const maxAge = maxAgeMatch
+    ? parseInt(maxAgeMatch[1], 10) * 1000
+    : 3600 * 1000;
+
+  cachedCerts = await res.json();
+  certsExpiry = Date.now() + maxAge;
+  return cachedCerts;
+}
+
+async function verifyFirebaseIdToken(token) {
+  const parts = token.split(".");
+  if (parts.length !== 3) {
+    throw new Error("Malformed JWT");
+  }
+
+  const header = JSON.parse(
+    Buffer.from(parts[0], "base64url").toString("utf-8"),
+  );
+  const payload = JSON.parse(
+    Buffer.from(parts[1], "base64url").toString("utf-8"),
+  );
+
+  if (header.alg !== "RS256" || !header.kid) {
+    throw new Error("Invalid token algorithm or key ID");
+  }
+
+  const now = Math.floor(Date.now() / 1000);
+  if (payload.exp && payload.exp < now) {
+    throw new Error("Token expired");
+  }
+  if (!payload.sub || !payload.aud) {
+    throw new Error("Missing token claims");
+  }
+  if (payload.iss !== `https://securetoken.google.com/${payload.aud}`) {
+    throw new Error("Invalid token issuer");
+  }
+
+  const certs = await getFirebasePublicKeys();
+  const cert = certs[header.kid];
+  if (!cert) {
+    throw new Error("Unknown signing certificate");
+  }
+
+  const verifier = crypto.createVerify("RSA-SHA256");
+  verifier.update(`${parts[0]}.${parts[1]}`);
+  const isValid = verifier.verify(cert, parts[2], "base64url");
+
+  if (!isValid) {
+    throw new Error("Invalid token signature");
+  }
+
+  return payload;
 }
 
 export const verifyToken = async (req, res, next) => {
@@ -42,13 +81,9 @@ export const verifyToken = async (req, res, next) => {
     }
 
     const token = authHeader.split(" ")[1];
-    const decodedToken = await admin.auth().verifyIdToken(token);
+    const decodedToken = await verifyFirebaseIdToken(token);
 
-    const uid = decodedToken.uid || decodedToken.user_id || decodedToken.sub;
-    if (!uid) {
-      return res.status(401).json({ message: "Unauthorized: Invalid token" });
-    }
-
+    const uid = decodedToken.user_id || decodedToken.sub;
     const email = decodedToken.email || `${uid}@truecare.local`;
     const name = decodedToken.name || (email ? email.split("@")[0] : "Patient");
 

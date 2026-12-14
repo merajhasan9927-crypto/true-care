@@ -21,6 +21,7 @@ export default function Profile() {
   const [saving, setSaving] = useState(false);
   const [verifyingCode, setVerifyingCode] = useState(false);
   const [accessCode, setAccessCode] = useState("");
+  const [showAccessCode, setShowAccessCode] = useState(false);
   const [message, setMessage] = useState({ type: "", text: "" });
 
   const [formData, setFormData] = useState({
@@ -118,7 +119,9 @@ export default function Profile() {
     } catch (err) {
       setMessage({
         type: "error",
-        text: "Failed to save Medical ID. Please try again.",
+        text:
+          err.response?.data?.message ||
+          "Failed to save Medical ID. Please try again.",
       });
       console.error("Backend profile save error:", err.message);
     } finally {
@@ -135,7 +138,7 @@ export default function Profile() {
     setMessage({ type: "", text: "" });
 
     try {
-      const token = await currentUser.getIdToken();
+      const token = await currentUser.getIdToken(true);
       const res = await axios.put(
         "https://true-care-i4or.onrender.com/api/auth/profile",
         { accessCode: accessCode.trim() },
@@ -159,7 +162,9 @@ export default function Profile() {
     } catch (err) {
       setMessage({
         type: "error",
-        text: "Failed to verify access code. Please try again.",
+        text:
+          err.response?.data?.message ||
+          "Server verification error. Please try again.",
       });
       console.error("Access code verification error:", err.message);
     } finally {
@@ -244,8 +249,7 @@ export default function Profile() {
                   </span>
                   <p className="font-bold text-white">
                     {formData.contactName || "Not configured"}{" "}
-                    {formData.contactRelation &&
-                      `(${formData.contactRelation})`}
+                    {formData.contactRelation && `(${formData.contactRelation})`}
                   </p>
                   <p className="text-slate-300">{formData.contactPhone}</p>
                 </div>
@@ -265,13 +269,22 @@ export default function Profile() {
                   Signed in with Google as a Doctor or Hospital Admin? Enter
                   your staff access code below to unlock clinical operations.
                 </p>
-                <input
-                  type="password"
-                  value={accessCode}
-                  onChange={e => setAccessCode(e.target.value)}
-                  placeholder="Enter Doctor or Admin code"
-                  className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-800 focus:ring-2 focus:ring-[#1B5E4A] outline-none"
-                />
+                <div className="relative">
+                  <input
+                    type={showAccessCode ? "text" : "password"}
+                    value={accessCode}
+                    onChange={e => setAccessCode(e.target.value)}
+                    placeholder="Enter Doctor or Admin code"
+                    className="w-full p-2.5 pr-14 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-800 focus:ring-2 focus:ring-[#1B5E4A] outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowAccessCode(prev => !prev)}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-bold text-slate-500 hover:text-slate-800 cursor-pointer"
+                  >
+                    {showAccessCode ? "Hide" : "Show"}
+                  </button>
+                </div>
                 <button
                   type="submit"
                   disabled={verifyingCode || !accessCode.trim()}
@@ -434,42 +447,4 @@ export default function Profile() {
                           contactRelation: e.target.value,
                         })
                       }
-                      placeholder="e.g. Spouse / Parent"
-                      className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-lg text-sm text-slate-800 focus:ring-2 focus:ring-blue-500 outline-none"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 uppercase mb-1">
-                      Emergency Phone
-                    </label>
-                    <input
-                      type="text"
-                      value={formData.contactPhone}
-                      onChange={e =>
-                        setFormData({
-                          ...formData,
-                          contactPhone: e.target.value,
-                        })
-                      }
-                      placeholder="+1 (555) 999-8888"
-                      className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-lg text-sm text-slate-800 focus:ring-2 focus:ring-blue-500 outline-none"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <button
-                type="submit"
-                disabled={saving}
-                className="w-full py-3.5 bg-[#1B5E4A] hover:bg-[#154b3b] text-white font-bold rounded-xl text-sm transition shadow-sm cursor-pointer disabled:opacity-50"
-              >
-                {saving ? "Saving Changes..." : "Save Medical ID"}
-              </button>
-            </form>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
+                      placeholder="e.g. Spouse / Parent
