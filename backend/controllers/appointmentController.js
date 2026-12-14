@@ -1,38 +1,40 @@
-import * as appointmentModel from "../models/Appointment.js";
+import Appointment from "../models/Appointment.js";
 
-const Appointment =
-  appointmentModel.Appointment ||
-  appointmentModel.default ||
-  appointmentModel.AppointmentModel;
+const resolveUserId = req =>
+  req.user?.uid ||
+  req.user?.id ||
+  req.user?._id?.toString() ||
+  req.user?.email ||
+  "";
 
 export const createAppointment = async (req, res) => {
   try {
-    const userId =
-      req.user?.uid ||
-      req.user?.id ||
-      req.user?._id?.toString() ||
-      req.user?.email;
+    const userId = resolveUserId(req);
 
-    const doctorName =
+    const doctorName = String(
       req.body.doctorName ||
-      req.body.doctor ||
-      req.body.specialist ||
-      "Specialist Doctor";
+        req.body.doctor ||
+        req.body.specialist ||
+        "Specialist Doctor",
+    ).trim();
 
-    const date =
+    const date = String(
       req.body.date ||
-      req.body.appointmentDate ||
-      req.body.preferredDate ||
-      new Date().toISOString().split("T")[0];
+        req.body.appointmentDate ||
+        req.body.preferredDate ||
+        new Date().toISOString().split("T")[0],
+    ).trim();
 
-    const timeSlot =
-      req.body.timeSlot || req.body.time || req.body.slot || "09:30 AM";
+    const timeSlot = String(
+      req.body.timeSlot || req.body.time || req.body.slot || "09:30 AM",
+    ).trim();
 
-    const symptoms =
+    const symptoms = String(
       req.body.symptoms ||
-      req.body.reason ||
-      req.body.chiefComplaint ||
-      "General Consultation";
+        req.body.reason ||
+        req.body.chiefComplaint ||
+        "General Consultation",
+    ).trim();
 
     const docData = {
       userId,
@@ -47,11 +49,8 @@ export const createAppointment = async (req, res) => {
       timeSlot,
       symptoms,
       reason: symptoms,
+      status: req.body.status || "Confirmed",
     };
-
-    if (req.body.status) {
-      docData.status = req.body.status;
-    }
 
     const appointment = await Appointment.create(docData);
 
@@ -67,21 +66,20 @@ export const createAppointment = async (req, res) => {
   }
 };
 
+export const bookAppointment = createAppointment;
+
 export const getMyAppointments = async (req, res) => {
   try {
-    const userId =
-      req.user?.uid ||
-      req.user?.id ||
-      req.user?._id?.toString() ||
-      req.user?.email;
+    const userId = resolveUserId(req);
+    const filters = [
+      ...(userId ? [{ userId }] : []),
+      ...(req.user?.uid ? [{ patientUid: req.user.uid }] : []),
+      ...(req.user?.email ? [{ patientEmail: req.user.email }] : []),
+    ];
 
-    const appointments = await Appointment.find({
-      $or: [
-        { userId },
-        ...(req.user?.uid ? [{ patientUid: req.user.uid }] : []),
-        ...(req.user?.email ? [{ patientEmail: req.user.email }] : []),
-      ],
-    }).sort({ createdAt: -1 });
+    const appointments = filters.length
+      ? await Appointment.find({ $or: filters }).sort({ createdAt: -1 })
+      : [];
 
     return res.status(200).json({ appointments });
   } catch (error) {
@@ -105,7 +103,7 @@ export const updateAppointmentStatus = async (req, res) => {
     const updated = await Appointment.findByIdAndUpdate(
       req.params.id,
       { $set: req.body },
-      { new: true },
+      { new: true, runValidators: true },
     );
     if (!updated) {
       return res.status(404).json({ message: "Appointment not found." });
