@@ -1,10 +1,8 @@
-import { useState } from "react";
 import { Navigate, Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 
 export default function ProtectedRoute({ children, allowedRoles }) {
-  const { currentUser, dbUser, switchRole, loading } = useAuth();
-  const [elevating, setElevating] = useState(false);
+  const { currentUser, dbUser, loading } = useAuth();
 
   if (loading) {
     return (
@@ -27,17 +25,6 @@ export default function ProtectedRoute({ children, allowedRoles }) {
 
   const userRole = dbUser?.role || "patient";
 
-  const handleQuickElevate = async targetRole => {
-    setElevating(true);
-    try {
-      await switchRole(targetRole);
-    } catch (err) {
-      console.error("Failed to switch role:", err);
-    } finally {
-      setElevating(false);
-    }
-  };
-
   if (allowedRoles && !allowedRoles.includes(userRole)) {
     return (
       <div className="max-w-xl mx-auto px-4 py-20 text-center">
@@ -55,20 +42,10 @@ export default function ProtectedRoute({ children, allowedRoles }) {
             Doctors.
           </p>
 
-          <div className="flex flex-col sm:flex-row gap-3 justify-center">
-            <button
-              type="button"
-              onClick={() => handleQuickElevate("admin")}
-              disabled={elevating}
-              className="px-5 py-2.5 bg-[#1B5E4A] hover:bg-[#154b3b] text-white font-bold rounded-xl text-xs transition shadow-sm cursor-pointer disabled:opacity-50"
-            >
-              {elevating
-                ? "Switching Role..."
-                : "Switch My Role to Admin (Demo)"}
-            </button>
+          <div className="flex justify-center">
             <Link
               to="/dashboard"
-              className="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs transition"
+              className="px-5 py-2.5 bg-[#1B5E4A] hover:bg-[#154b3b] text-white font-bold rounded-xl text-xs transition shadow-sm"
             >
               Return to Dashboard
             </Link>

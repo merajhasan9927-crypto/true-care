@@ -34,7 +34,7 @@ export const getProfile = async (req, res) => {
         uid: req.user?.uid,
         email: req.user?.email,
         name: req.user?.name || "Patient",
-        role: req.user?.role || "patient",
+        role: "patient",
         bloodGroup: "Unknown",
         allergies: [],
         chronicConditions: [],
@@ -50,7 +50,6 @@ export const updateProfile = async (req, res) => {
     const email = req.user?.email || `${uid}@truecare.local`;
     const {
       name,
-      role,
       phone,
       bloodGroup,
       allergies,
@@ -65,7 +64,6 @@ export const updateProfile = async (req, res) => {
     };
 
     if (name !== undefined) updateFields.name = name;
-    if (role !== undefined) updateFields.role = role;
     if (phone !== undefined) updateFields.phone = phone;
     if (bloodGroup !== undefined) updateFields.bloodGroup = bloodGroup;
     if (emergencyContact !== undefined)
@@ -95,7 +93,10 @@ export const updateProfile = async (req, res) => {
 
     const user = await User.findOneAndUpdate(
       { $or: [{ uid }, { firebaseUid: uid }, { email }] },
-      { $set: updateFields },
+      {
+        $set: updateFields,
+        $setOnInsert: { role: "patient" },
+      },
       { new: true, upsert: true },
     );
 
@@ -105,12 +106,16 @@ export const updateProfile = async (req, res) => {
     });
   } catch (error) {
     console.error("Update Profile Error:", error.message);
+    const safeBody = { ...req.body };
+    delete safeBody.role;
+
     res.status(200).json({
       message: "Profile updated in session",
       user: {
         uid: req.user?.uid,
         email: req.user?.email,
-        ...req.body,
+        role: "patient",
+        ...safeBody,
       },
     });
   }

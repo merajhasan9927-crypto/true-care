@@ -18,11 +18,9 @@ export function AuthProvider({ children }) {
   const [dbUser, setDbUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  // Sign up with Email & Password
+  // Sign up with Email & Password (defaults strictly to "patient")
   const signup = async (email, password, additionalData = {}) => {
     const cred = await createUserWithEmailAndPassword(auth, email, password);
-    const chosenRole = additionalData.role || "patient";
-    localStorage.setItem(`truecare_role_${cred.user.uid}`, chosenRole);
 
     try {
       const token = await cred.user.getIdToken();
@@ -30,7 +28,6 @@ export function AuthProvider({ children }) {
         "https://true-care-i4or.onrender.com/api/auth/profile",
         {
           name: additionalData.name || "",
-          role: chosenRole,
         },
         { headers: { Authorization: `Bearer ${token}` } },
       );
@@ -42,7 +39,7 @@ export function AuthProvider({ children }) {
         email: cred.user.email,
         name:
           additionalData.name || cred.user.email?.split("@")[0] || "Patient",
-        role: chosenRole,
+        role: "patient",
       });
     }
     return cred;
@@ -59,35 +56,6 @@ export function AuthProvider({ children }) {
     return signInWithPopup(auth, provider);
   };
 
-  // Instant Role Switcher (Updates React State, localStorage, and MongoDB without reload)
-  const switchRole = async newRole => {
-    if (!currentUser) return;
-    localStorage.setItem(`truecare_role_${currentUser.uid}`, newRole);
-
-    setDbUser(prev => ({
-      ...(prev || {
-        uid: currentUser.uid,
-        email: currentUser.email,
-        name: currentUser.email?.split("@")[0] || "User",
-      }),
-      role: newRole,
-    }));
-
-    try {
-      const token = await currentUser.getIdToken();
-      const res = await axios.put(
-        "https://true-care-i4or.onrender.com/api/auth/profile",
-        { role: newRole },
-        { headers: { Authorization: `Bearer ${token}` } },
-      );
-      if (res.data?.user) {
-        setDbUser({ ...res.data.user, role: newRole });
-      }
-    } catch (err) {
-      console.warn("Role saved locally; backend sync note:", err.message);
-    }
-  };
-
   // Logout
   const logout = () => {
     setDbUser(null);
@@ -99,9 +67,9 @@ export function AuthProvider({ children }) {
       setCurrentUser(user);
 
       if (user) {
-        const savedLocalRole = localStorage.getItem(
-          `truecare_role_${user.uid}`,
-        );
+        // Clear any legacy local role overrides
+        localStorage.removeItem(`truecare_role_${user.uid}`);
+
         try {
           const token = await user.getIdToken();
           const res = await axios.get(
@@ -111,18 +79,6 @@ export function AuthProvider({ children }) {
             },
           );
           const fetchedUser = res.data.user || {};
-          const effectiveRole = savedLocalRole || fetchedUser.role || "patient";
-
-          // Keep backend in sync if localStorage had an updated role
-          if (savedLocalRole && fetchedUser.role !== savedLocalRole) {
-            axios
-              .put(
-                "https://true-care-i4or.onrender.com/api/auth/profile",
-                { role: savedLocalRole },
-                { headers: { Authorization: `Bearer ${token}` } },
-              )
-              .catch(() => {});
-          }
 
           setDbUser({
             ...fetchedUser,
@@ -132,14 +88,14 @@ export function AuthProvider({ children }) {
               user.displayName ||
               user.email?.split("@")[0] ||
               "Patient",
-            role: effectiveRole,
+            role: fetchedUser.role || "patient",
           });
         } catch {
           setDbUser({
             uid: user.uid,
             email: user.email,
             name: user.displayName || user.email?.split("@")[0] || "Patient",
-            role: savedLocalRole || "patient",
+            role: "patient",
           });
         }
       } else {
@@ -156,7 +112,6 @@ export function AuthProvider({ children }) {
     currentUser,
     dbUser,
     setDbUser,
-    switchRole,
     loading,
     signup,
     login,
@@ -174,7 +129,6 @@ export const useAuth = () => {
       currentUser: null,
       dbUser: null,
       setDbUser: () => {},
-      switchRole: async () => {},
       loading: false,
       login: async () => {},
       signup: async () => {},

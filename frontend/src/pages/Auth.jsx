@@ -7,7 +7,6 @@ export default function Auth() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
-  const [role, setRole] = useState("patient");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -31,7 +30,7 @@ export default function Auth() {
       if (isLogin) {
         await login(email, password);
       } else {
-        await signup(email, password, { name, role });
+        await signup(email, password, { name });
       }
       // Navigate to dashboard immediately upon success
       navigate("/dashboard", { replace: true });
@@ -140,36 +139,19 @@ export default function Auth() {
 
           <form onSubmit={handleSubmit} className="space-y-4">
             {!isLogin && (
-              <>
-                <div>
-                  <label className="block text-xs font-bold uppercase text-slate-700 mb-1">
-                    Full Name
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={name}
-                    onChange={e => setName(e.target.value)}
-                    placeholder="e.g. Jordan Miller"
-                    className="w-full p-3 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-800 focus:ring-2 focus:ring-blue-500 outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold uppercase text-slate-700 mb-1">
-                    Account Role
-                  </label>
-                  <select
-                    value={role}
-                    onChange={e => setRole(e.target.value)}
-                    className="w-full p-3 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-800 focus:ring-2 focus:ring-blue-500 outline-none"
-                  >
-                    <option value="patient">Patient (Clinical User)</option>
-                    <option value="doctor">Medical Specialist / Doctor</option>
-                    <option value="admin">Hospital Operations Admin</option>
-                  </select>
-                </div>
-              </>
+              <div>
+                <label className="block text-xs font-bold uppercase text-slate-700 mb-1">
+                  Full Name
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={name}
+                  onChange={e => setName(e.target.value)}
+                  placeholder="e.g. Jordan Miller"
+                  className="w-full p-3 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-800 focus:ring-2 focus:ring-blue-500 outline-none"
+                />
+              </div>
             )}
 
             <div>
