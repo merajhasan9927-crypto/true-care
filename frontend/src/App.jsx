@@ -94,15 +94,15 @@ export default function App() {
                   </ProtectedRoute>
                 }
               />
+              <Route
+                path="/payments"
+                element={
+                  <ProtectedRoute allowedRoles={["patient"]}>
+                    <PatientPayments />
+                  </ProtectedRoute>
+                }
+              />
             </Routes>
-            <Route
-              path="/payments"
-              element={
-                <ProtectedRoute allowedRoles={["patient"]}>
-                  <PatientPayments />
-                </ProtectedRoute>
-              }
-            />
           </main>
         </div>
       </Router>
