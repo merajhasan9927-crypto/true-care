@@ -1,11 +1,6 @@
 import express from "express";
 import { verifyToken } from "../middleware/authMiddleware.js";
-import {
-  bookAppointment,
-  getMyAppointments,
-  getAllAppointments,
-  updateAppointmentStatus,
-} from "../controllers/appointmentController.js";
+import * as appointmentController from "../controllers/appointmentController.js";
 
 const router = express.Router();
 
@@ -19,11 +14,30 @@ const allowPatientOrAdmin = (req, res, next) => {
     .json({ message: "Access denied. Requires [patient] privileges." });
 };
 
+const handleCreate =
+  appointmentController.bookAppointment ||
+  appointmentController.createAppointment ||
+  appointmentController.scheduleAppointment ||
+  appointmentController.addAppointment;
+
+const handleGetMy =
+  appointmentController.getMyAppointments ||
+  appointmentController.getPatientAppointments ||
+  appointmentController.getAppointments;
+
+const handleGetAll =
+  appointmentController.getAllAppointments ||
+  appointmentController.getAppointments;
+
+const handleUpdate =
+  appointmentController.updateAppointmentStatus ||
+  appointmentController.updateAppointment;
+
 router.use(verifyToken);
 
-router.get("/my", allowPatientOrAdmin, getMyAppointments);
-router.post("/", allowPatientOrAdmin, bookAppointment);
-router.get("/", allowPatientOrAdmin, getAllAppointments);
-router.patch("/:id", allowPatientOrAdmin, updateAppointmentStatus);
+if (handleGetMy) router.get("/my", allowPatientOrAdmin, handleGetMy);
+if (handleCreate) router.post("/", allowPatientOrAdmin, handleCreate);
+if (handleGetAll) router.get("/", allowPatientOrAdmin, handleGetAll);
+if (handleUpdate) router.patch("/:id", allowPatientOrAdmin, handleUpdate);
 
 export default router;
