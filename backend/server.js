@@ -1,52 +1,28 @@
 import express from "express";
-import cors from "cors";
-import dotenv from "dotenv";
 import http from "http";
 import { Server } from "socket.io";
-import connectDB from "./config/db.js";
+import dotenv from "dotenv";
+import mongoose from "mongoose";
 
 import authRoutes from "./routes/authRoutes.js";
 import aiRoutes from "./routes/aiRoutes.js";
-import appointmentRoutes from "./routes/appointmentRoutes.js";
-import ehrRoutes from "./routes/ehrRoutes.js";
-import dispatchRoutes from "./routes/dispatchRoutes.js";
 import mapsRoutes from "./routes/mapsRoutes.js";
+import appointmentRoutes from "./routes/appointmentRoutes.js";
 import adminRoutes from "./routes/adminRoutes.js";
+import dispatchRoutes from "./routes/dispatchRoutes.js";
+import ehrRoutes from "./routes/ehrRoutes.js";
 import paymentRoutes from "./routes/paymentRoutes.js";
 
 dotenv.config();
 
 const app = express();
-const server = http.createServer(app);
+const httpServer = http.createServer(app);
 
-// CORS configuration
-const allowedOrigins = [
-  "http://localhost:5173",
-  "https://verdant-daifuku-d04903.netlify.app",
-];
-
-app.use(
-  cors({
-    origin: (origin, callback) => {
-      // Allow requests with no origin (like SSLCommerz server callbacks, curl, Postman)
-      if (!origin || allowedOrigins.includes(origin)) {
-        return callback(null, true);
-      }
-      return callback(null, true);
-    },
-    credentials: true,
-  }),
-);
-
-// Body parsers (express.urlencoded is required for SSLCommerz POST callbacks)
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
-
-// Socket.IO setup for live ER bed & ambulance updates
-const io = new Server(server, {
+// 1. Socket.IO Configuration (permits WebSocket connections from any frontend origin)
+const io = new Server(httpServer, {
   cors: {
-    origin: allowedOrigins,
-    methods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
+    origin: (origin, callback) => callback(null, true),
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     credentials: true,
   },
 });
@@ -54,42 +30,67 @@ const io = new Server(server, {
 app.set("io", io);
 
 io.on("connection", socket => {
-  console.log("Client connected via Socket.IO:", socket.id);
+  console.log(`⚡ Live Socket Connected: ${socket.id}`);
+
   socket.on("disconnect", () => {
-    console.log("Client disconnected:", socket.id);
+    console.log(`🔌 Socket Disconnected: ${socket.id}`);
   });
 });
 
-// Connect to MongoDB
-connectDB();
+// 2. Explicit CORS & Preflight Handling Middleware
+app.use((req, res, next) => {
+  const origin = req.headers.origin;
+  res.setHeader("Access-Control-Allow-Origin", origin || "*");
+  res.setHeader("Access-Control-Allow-Credentials", "true");
+  res.setHeader(
+    "Access-Control-Allow-Methods",
+    "GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS",
+  );
+  res.setHeader(
+    "Access-Control-Allow-Headers",
+    "Origin, X-Requested-With, Content-Type, Accept, Authorization",
+  );
 
-// Health check route
-app.get("/", (req, res) => {
-  res.status(200).json({
-    status: "OK",
-    service: "TrueCare Healthcare API",
-  });
+  // Instantly resolve browser preflight OPTIONS checks
+  if (req.method === "OPTIONS") {
+    return res.sendStatus(200);
+  }
+  next();
 });
 
-// API Routes
+// 3. Body Parsing Middleware
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
+
+// 4. MongoDB Database Connection (Supports Railway MONGO_URL and local MONGO_URI)
+const MONGO_URI =
+  process.env.MONGO_URI ||
+  process.env.MONGO_URL ||
+  "mongodb://127.0.0.1:27017/truecare";
+
+mongoose
+  .connect(MONGO_URI)
+  .then(() => console.log("✅ MongoDB Connected Successfully"))
+  .catch(err => console.error("❌ MongoDB Connection Error:", err.message));
+
+// 5. Application Endpoints
 app.use("/api/auth", authRoutes);
 app.use("/api/ai", aiRoutes);
-app.use("/api/appointments", appointmentRoutes);
-app.use("/api/ehr", ehrRoutes);
-app.use("/api/dispatch", dispatchRoutes);
+app.use("/api/diagnosis", aiRoutes);
 app.use("/api/maps", mapsRoutes);
+app.use("/api/appointments", appointmentRoutes);
 app.use("/api/admin", adminRoutes);
+app.use("/api/dispatch", dispatchRoutes);
+app.use("/api/ehr", ehrRoutes);
 app.use("/api/payments", paymentRoutes);
 
-// Global error handler
-app.use((err, req, res, next) => {
-  console.error("Unhandled Server Error:", err.message);
-  res.status(500).json({
-    message: err.message || "Internal Server Error",
-  });
+// Health check endpoint
+app.get("/", (req, res) => {
+  res.status(200).json({ status: "TrueCare API & WebSocket Server Active" });
 });
 
+// 6. Server Initialization
 const PORT = process.env.PORT || 5000;
-server.listen(PORT, () => {
-  console.log(`TrueCare Server running on port ${PORT}`);
+httpServer.listen(PORT, "0.0.0.0", () => {
+  console.log(`🚀 Server & Real-Time Socket Engine running on port ${PORT}`);
 });
