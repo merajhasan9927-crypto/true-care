@@ -19,6 +19,8 @@ export default function Profile() {
   const { currentUser, dbUser, setDbUser } = useAuth();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [verifyingCode, setVerifyingCode] = useState(false);
+  const [accessCode, setAccessCode] = useState("");
   const [message, setMessage] = useState({ type: "", text: "" });
 
   const [formData, setFormData] = useState({
@@ -124,6 +126,47 @@ export default function Profile() {
     }
   };
 
+  // Verify Staff Access Code for Google Sign-In or existing Patient accounts
+  const handleVerifyAccessCode = async e => {
+    e.preventDefault();
+    if (!accessCode.trim()) return;
+
+    setVerifyingCode(true);
+    setMessage({ type: "", text: "" });
+
+    try {
+      const token = await currentUser.getIdToken();
+      const res = await axios.put(
+        "https://true-care-i4or.onrender.com/api/auth/profile",
+        { accessCode: accessCode.trim() },
+        { headers: { Authorization: `Bearer ${token}` } },
+      );
+
+      const updatedUser = res.data?.user;
+      if (updatedUser && updatedUser.role !== "patient") {
+        setDbUser(updatedUser);
+        setAccessCode("");
+        setMessage({
+          type: "success",
+          text: `Access code verified! Your account role is now ${updatedUser.role.toUpperCase()}.`,
+        });
+      } else {
+        setMessage({
+          type: "error",
+          text: "Invalid Staff Access Code. Your role remains Patient.",
+        });
+      }
+    } catch (err) {
+      setMessage({
+        type: "error",
+        text: "Failed to verify access code. Please try again.",
+      });
+      console.error("Access code verification error:", err.message);
+    } finally {
+      setVerifyingCode(false);
+    }
+  };
+
   const activeRole = dbUser?.role || "patient";
 
   return (
@@ -149,65 +192,98 @@ export default function Profile() {
         <p className="text-slate-500">Loading your Medical ID...</p>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          {/* Live Emergency ID Card Preview */}
-          <div className="bg-gradient-to-br from-slate-900 to-slate-800 text-white p-6 rounded-3xl shadow-lg h-fit border border-slate-700">
-            <div className="flex justify-between items-center border-b border-slate-700 pb-4 mb-4">
-              <div>
-                <span className="text-[10px] font-black uppercase tracking-widest text-red-400 block">
-                  Emergency Medical ID
+          {/* Left Column: Live Emergency ID Card + Staff Access Verification */}
+          <div className="space-y-6">
+            <div className="bg-gradient-to-br from-slate-900 to-slate-800 text-white p-6 rounded-3xl shadow-lg border border-slate-700">
+              <div className="flex justify-between items-center border-b border-slate-700 pb-4 mb-4">
+                <div>
+                  <span className="text-[10px] font-black uppercase tracking-widest text-red-400 block">
+                    Emergency Medical ID
+                  </span>
+                  <h3 className="text-lg font-extrabold mt-0.5">
+                    {formData.name || currentUser?.email?.split("@")[0]}
+                  </h3>
+                </div>
+                <span className="w-9 h-9 rounded-xl bg-red-600 text-white font-black flex items-center justify-center text-lg">
+                  +
                 </span>
-                <h3 className="text-lg font-extrabold mt-0.5">
-                  {formData.name || currentUser?.email?.split("@")[0]}
-                </h3>
               </div>
-              <span className="w-9 h-9 rounded-xl bg-red-600 text-white font-black flex items-center justify-center text-lg">
-                +
-              </span>
+
+              <div className="space-y-3 text-xs">
+                <div className="flex justify-between py-1.5 border-b border-slate-700/60">
+                  <span className="text-slate-400">System Role</span>
+                  <span className="font-bold uppercase text-emerald-400">
+                    {activeRole}
+                  </span>
+                </div>
+                <div className="flex justify-between py-1.5 border-b border-slate-700/60">
+                  <span className="text-slate-400">Blood Group</span>
+                  <span className="font-extrabold text-red-400 text-sm">
+                    {formData.bloodGroup}
+                  </span>
+                </div>
+                <div className="py-1.5 border-b border-slate-700/60">
+                  <span className="text-slate-400 block mb-1">
+                    Known Allergies
+                  </span>
+                  <span className="font-semibold text-slate-200">
+                    {formData.allergies || "None reported"}
+                  </span>
+                </div>
+                <div className="py-1.5 border-b border-slate-700/60">
+                  <span className="text-slate-400 block mb-1">
+                    Chronic Conditions
+                  </span>
+                  <span className="font-semibold text-slate-200">
+                    {formData.chronicConditions || "None reported"}
+                  </span>
+                </div>
+                <div className="pt-2">
+                  <span className="text-slate-400 block mb-1">
+                    In Case of Emergency (ICE)
+                  </span>
+                  <p className="font-bold text-white">
+                    {formData.contactName || "Not configured"}{" "}
+                    {formData.contactRelation &&
+                      `(${formData.contactRelation})`}
+                  </p>
+                  <p className="text-slate-300">{formData.contactPhone}</p>
+                </div>
+              </div>
             </div>
 
-            <div className="space-y-3 text-xs">
-              <div className="flex justify-between py-1.5 border-b border-slate-700/60">
-                <span className="text-slate-400">System Role</span>
-                <span className="font-bold uppercase text-emerald-400">
-                  {activeRole}
+            {/* Staff Access Code Verification Card (For Google Sign-In / Existing Accounts) */}
+            {activeRole === "patient" && (
+              <form
+                onSubmit={handleVerifyAccessCode}
+                className="bg-white p-5 rounded-3xl border border-slate-200 shadow-sm space-y-3"
+              >
+                <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 block">
+                  Hospital Staff Verification
                 </span>
-              </div>
-              <div className="flex justify-between py-1.5 border-b border-slate-700/60">
-                <span className="text-slate-400">Blood Group</span>
-                <span className="font-extrabold text-red-400 text-sm">
-                  {formData.bloodGroup}
-                </span>
-              </div>
-              <div className="py-1.5 border-b border-slate-700/60">
-                <span className="text-slate-400 block mb-1">
-                  Known Allergies
-                </span>
-                <span className="font-semibold text-slate-200">
-                  {formData.allergies || "None reported"}
-                </span>
-              </div>
-              <div className="py-1.5 border-b border-slate-700/60">
-                <span className="text-slate-400 block mb-1">
-                  Chronic Conditions
-                </span>
-                <span className="font-semibold text-slate-200">
-                  {formData.chronicConditions || "None reported"}
-                </span>
-              </div>
-              <div className="pt-2">
-                <span className="text-slate-400 block mb-1">
-                  In Case of Emergency (ICE)
-                </span>
-                <p className="font-bold text-white">
-                  {formData.contactName || "Not configured"}{" "}
-                  {formData.contactRelation && `(${formData.contactRelation})`}
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  Signed in with Google as a Doctor or Hospital Admin? Enter
+                  your staff access code below to unlock clinical operations.
                 </p>
-                <p className="text-slate-300">{formData.contactPhone}</p>
-              </div>
-            </div>
+                <input
+                  type="password"
+                  value={accessCode}
+                  onChange={e => setAccessCode(e.target.value)}
+                  placeholder="Enter Doctor or Admin code"
+                  className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-800 focus:ring-2 focus:ring-[#1B5E4A] outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={verifyingCode || !accessCode.trim()}
+                  className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl text-xs transition cursor-pointer disabled:opacity-50"
+                >
+                  {verifyingCode ? "Verifying..." : "Verify Staff Code"}
+                </button>
+              </form>
+            )}
           </div>
 
-          {/* Edit Form */}
+          {/* Right Column: Edit Form */}
           <div className="lg:col-span-2 bg-white p-6 sm:p-8 rounded-3xl border border-slate-200 shadow-sm">
             {message.text && (
               <div
