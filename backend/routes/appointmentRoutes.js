@@ -14,6 +14,16 @@ const allowPatientOrAdmin = (req, res, next) => {
     .json({ message: "Access denied. Requires [patient] privileges." });
 };
 
+const allowDoctorOrAdmin = (req, res, next) => {
+  const role = String(req.user?.role || "").toLowerCase();
+  if (role === "doctor" || role === "admin") {
+    return next();
+  }
+  return res
+    .status(403)
+    .json({ message: "Access denied. Requires [doctor] privileges." });
+};
+
 const handleCreate =
   appointmentController.bookAppointment ||
   appointmentController.createAppointment ||
@@ -34,6 +44,9 @@ const handleUpdate =
   appointmentController.updateAppointment;
 
 router.use(verifyToken);
+
+// Doctor queue route (must be before /:id)
+if (handleGetAll) router.get("/doctor/queue", allowDoctorOrAdmin, handleGetAll);
 
 if (handleGetMy) router.get("/my", allowPatientOrAdmin, handleGetMy);
 if (handleCreate) router.post("/", allowPatientOrAdmin, handleCreate);
