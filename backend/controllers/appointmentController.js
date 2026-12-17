@@ -110,7 +110,7 @@ export const updateAppointmentStatus = async (req, res) => {
     const updated = await Appointment.findByIdAndUpdate(
       req.params.id,
       { $set: nextPayload },
-      { new: true, runValidators: true },
+      { new: true, runValidators: true, strict: false },
     );
     if (!updated) {
       return res.status(404).json({ message: "Appointment not found." });
@@ -119,5 +119,64 @@ export const updateAppointmentStatus = async (req, res) => {
   } catch (error) {
     console.error("Update Appointment Error:", error.message);
     return res.status(400).json({ message: error.message });
+  }
+};
+
+export const issuePrescription = async (req, res) => {
+  try {
+    const diagnosis = String(
+      req.body.diagnosis || req.body.clinicalDiagnosis || "",
+    ).trim();
+    const medications = String(
+      req.body.medications ||
+        req.body.prescription ||
+        req.body.rx ||
+        req.body.medicines ||
+        "",
+    ).trim();
+    const followUp = String(
+      req.body.followUp ||
+        req.body.followUpInstructions ||
+        req.body.instructions ||
+        "",
+    ).trim();
+
+    const prescriptionData = {
+      diagnosis,
+      clinicalDiagnosis: diagnosis,
+      medications,
+      prescription: medications,
+      followUp,
+      followUpInstructions: followUp,
+      prescribedBy:
+        req.user?.name || req.user?.email || req.user?.uid || "Doctor",
+      prescribedAt: new Date().toISOString(),
+      status: String(req.body.status || "COMPLETED").toUpperCase(),
+    };
+
+    const updated = await Appointment.findByIdAndUpdate(
+      req.params.id,
+      {
+        $set: {
+          ...req.body,
+          ...prescriptionData,
+        },
+      },
+      { new: true, runValidators: true, strict: false },
+    );
+
+    if (!updated) {
+      return res.status(404).json({ message: "Appointment not found." });
+    }
+
+    return res.status(200).json({
+      message: "Prescription issued successfully.",
+      appointment: updated,
+    });
+  } catch (error) {
+    console.error("Issue Prescription Error:", error.message);
+    return res.status(400).json({
+      message: error.message || "Failed to issue prescription.",
+    });
   }
 };

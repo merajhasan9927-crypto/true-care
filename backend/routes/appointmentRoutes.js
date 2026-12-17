@@ -43,10 +43,21 @@ const handleUpdate =
   appointmentController.updateAppointmentStatus ||
   appointmentController.updateAppointment;
 
+const handlePrescribe =
+  appointmentController.issuePrescription ||
+  appointmentController.createPrescription ||
+  appointmentController.addPrescription ||
+  handleUpdate;
+
 router.use(verifyToken);
 
-// Doctor queue route (must be before /:id)
+// Doctor routes (placed before /:id)
 if (handleGetAll) router.get("/doctor/queue", allowDoctorOrAdmin, handleGetAll);
+if (handlePrescribe) {
+  router.post("/:id/prescribe", allowDoctorOrAdmin, handlePrescribe);
+  router.patch("/:id/prescribe", allowDoctorOrAdmin, handlePrescribe);
+  router.put("/:id/prescribe", allowDoctorOrAdmin, handlePrescribe);
+}
 
 if (handleGetMy) router.get("/my", allowPatientOrAdmin, handleGetMy);
 if (handleCreate) router.post("/", allowPatientOrAdmin, handleCreate);
