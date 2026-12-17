@@ -60,6 +60,10 @@ export default function AiDiagnosis() {
         aiAnalysis: String(
           r?.aiAnalysis || r?.summary || "Clinical triage completed.",
         ),
+        guidanceLabel: String(r?.guidanceLabel || ""),
+        guidanceItems: Array.isArray(r?.guidanceItems)
+          ? r.guidanceItems.map(String)
+          : [],
         createdAt: r?.createdAt || new Date().toISOString(),
       }));
       const currentLocal = JSON.parse(localStorage.getItem(storageKey) || "[]");
@@ -121,6 +125,15 @@ export default function AiDiagnosis() {
         : actionRaw.includes("home") || actionRaw.includes("self")
           ? "home-care"
           : "consult-doctor";
+      const guidanceLabel = String(
+        raw.guidanceLabel || res.data?.guidanceLabel || "",
+      );
+      const guidanceItems = Array.isArray(raw.guidanceItems)
+        ? raw.guidanceItems.map(String)
+        : Array.isArray(res.data?.guidanceItems)
+          ? res.data.guidanceItems.map(String)
+          : [];
+
       const newRec = {
         _id: String(raw._id || Date.now()),
         symptoms:
@@ -131,6 +144,8 @@ export default function AiDiagnosis() {
         aiAnalysis: String(
           raw.aiAnalysis || raw.summary || "Clinical evaluation completed.",
         ),
+        guidanceLabel,
+        guidanceItems,
         createdAt: raw.createdAt || new Date().toISOString(),
       };
       const storageKey = "tc_diagnosis_history";
@@ -142,6 +157,8 @@ export default function AiDiagnosis() {
         diagnosis: raw,
         recommendedAction: normalizedAction,
         aiAnalysis: newRec.aiAnalysis,
+        guidanceLabel,
+        guidanceItems,
       });
       setHistory(updated);
       await refreshEntitlements();
@@ -275,9 +292,31 @@ export default function AiDiagnosis() {
                   </span>
                 </div>
 
-                <p className="text-sm text-slate-700 leading-relaxed mb-6 bg-slate-50 p-4 rounded-xl border border-slate-100">
+                <p className="text-sm text-slate-700 leading-relaxed mb-4 bg-slate-50 p-4 rounded-xl border border-slate-100">
                   {result.aiAnalysis}
                 </p>
+
+                {Array.isArray(result.guidanceItems) &&
+                  result.guidanceItems.length > 0 && (
+                    <div
+                      className={`mb-6 p-4 rounded-xl border text-xs space-y-2 ${
+                        result.recommendedAction === "emergency"
+                          ? "bg-red-50 border-red-200 text-red-900"
+                          : result.recommendedAction === "home-care"
+                            ? "bg-emerald-50 border-emerald-200 text-emerald-900"
+                            : "bg-amber-50 border-amber-200 text-amber-900"
+                      }`}
+                    >
+                      <p className="font-bold uppercase tracking-wide">
+                        {result.guidanceLabel || "Recommended Next Steps"}
+                      </p>
+                      <ul className="list-disc pl-4 space-y-1">
+                        {result.guidanceItems.map((item, idx) => (
+                          <li key={idx}>{item}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
 
                 <div className="flex flex-col sm:flex-row gap-3">
                   {result.recommendedAction === "emergency" && (
