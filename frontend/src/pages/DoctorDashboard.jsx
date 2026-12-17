@@ -117,6 +117,10 @@ export default function DoctorDashboard() {
     }
   };
 
+  const pendingCount = appointments.filter(
+    a => String(a.status || "").toUpperCase() === "PENDING",
+  ).length;
+
   return (
     <div className="max-w-6xl mx-auto px-4 py-8">
       <div className="mb-8 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
@@ -133,8 +137,7 @@ export default function DoctorDashboard() {
           </p>
         </div>
         <div className="bg-blue-50 border border-blue-200 px-4 py-2.5 rounded-2xl text-xs font-bold text-blue-800">
-          Active Queue:{" "}
-          {appointments.filter(a => a.status !== "completed").length} Pending
+          Active Queue: {pendingCount} Pending
         </div>
       </div>
 
@@ -160,6 +163,8 @@ export default function DoctorDashboard() {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2 space-y-4">
             {appointments.map(appt => {
+              const normalizedStatus = String(appt.status || "").toUpperCase();
+              const isCompleted = normalizedStatus === "COMPLETED";
               const rxText = formatPrescriptionText(appt.prescription);
               return (
                 <div
@@ -173,7 +178,7 @@ export default function DoctorDashboard() {
                       </span>
                       <span
                         className={`text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full ${
-                          appt.status === "completed"
+                          isCompleted
                             ? "bg-emerald-100 text-emerald-700"
                             : "bg-amber-100 text-amber-800"
                         }`}
@@ -202,9 +207,7 @@ export default function DoctorDashboard() {
                     onClick={() => handleOpenConsult(appt)}
                     className="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl text-xs transition shrink-0 cursor-pointer"
                   >
-                    {appt.status === "completed"
-                      ? "Edit Prescription"
-                      : "Consult & Prescribe"}
+                    {isCompleted ? "Edit Prescription" : "Consult & Prescribe"}
                   </button>
                 </div>
               );
