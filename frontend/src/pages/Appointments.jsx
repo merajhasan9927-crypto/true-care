@@ -39,11 +39,15 @@ function normalizeAppointment(item, idx = 0) {
     symptoms:
       item?.symptoms || item?.reason || item?.chiefComplaint || "Consultation",
     status: String(item?.status || "PENDING").toUpperCase(),
+    diagnosis: item?.diagnosis || item?.clinicalDiagnosis || "",
+    medications: item?.medications || item?.prescription || "",
+    followUp: item?.followUp || item?.followUpInstructions || "",
+    prescribedBy: item?.prescribedBy || "",
   };
 }
 
 function isApprovedForVideoCall(status) {
-  return ["CONFIRMED", "APPROVED", "SCHEDULED"].includes(
+  return ["CONFIRMED", "APPROVED", "SCHEDULED", "COMPLETED"].includes(
     String(status || "").toUpperCase(),
   );
 }
@@ -299,49 +303,84 @@ export default function Appointments() {
             <div className="space-y-3">
               {appointments.map(appt => {
                 const canJoinVideo = isApprovedForVideoCall(appt.status);
+                const hasPrescription = Boolean(
+                  appt.diagnosis || appt.medications || appt.followUp,
+                );
                 return (
                   <div
                     key={appt._id}
-                    className="p-4 rounded-2xl border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    className="p-4 rounded-2xl border border-slate-200 space-y-3"
                   >
-                    <div>
-                      <h3 className="font-extrabold text-sm text-slate-900">
-                        {appt.doctorName}
-                      </h3>
-                      <p className="text-xs text-slate-600 mt-0.5">
-                        {appt.symptoms}
-                      </p>
-                      <p className="text-[11px] text-slate-400 mt-1">
-                        {appt.date} {appt.timeSlot ? `• ${appt.timeSlot}` : ""}
-                      </p>
-                    </div>
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div>
+                        <h3 className="font-extrabold text-sm text-slate-900">
+                          {appt.doctorName}
+                        </h3>
+                        <p className="text-xs text-slate-600 mt-0.5">
+                          {appt.symptoms}
+                        </p>
+                        <p className="text-[11px] text-slate-400 mt-1">
+                          {appt.date}{" "}
+                          {appt.timeSlot ? `• ${appt.timeSlot}` : ""}
+                        </p>
+                      </div>
 
-                    <div className="flex items-center gap-2 flex-wrap self-start sm:self-center">
-                      <span
-                        className={`px-3 py-1 rounded-full text-[11px] font-bold border ${getStatusBadgeClass(
-                          appt.status,
-                        )}`}
-                      >
-                        {appt.status}
-                      </span>
-
-                      {canJoinVideo ? (
-                        <a
-                          href={`https://meet.jit.si/truecare-${encodeURIComponent(
-                            appt._id,
+                      <div className="flex items-center gap-2 flex-wrap self-start sm:self-center">
+                        <span
+                          className={`px-3 py-1 rounded-full text-[11px] font-bold border ${getStatusBadgeClass(
+                            appt.status,
                           )}`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="px-3 py-1.5 rounded-xl bg-[#1B5E4A] hover:bg-[#154b3b] text-white text-xs font-bold transition"
                         >
-                          Join Video Call
-                        </a>
-                      ) : (
-                        <span className="px-2.5 py-1 rounded-xl bg-slate-100 text-slate-500 text-[11px] font-semibold">
-                          Video after approval
+                          {appt.status}
                         </span>
-                      )}
+
+                        {canJoinVideo ? (
+                          <a
+                            href={`https://meet.jit.si/truecare-${encodeURIComponent(
+                              appt._id,
+                            )}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="px-3 py-1.5 rounded-xl bg-[#1B5E4A] hover:bg-[#154b3b] text-white text-xs font-bold transition"
+                          >
+                            Join Video Call
+                          </a>
+                        ) : (
+                          <span className="px-2.5 py-1 rounded-xl bg-slate-100 text-slate-500 text-[11px] font-semibold">
+                            Video after approval
+                          </span>
+                        )}
+                      </div>
                     </div>
+
+                    {hasPrescription && (
+                      <div className="pt-3 border-t border-slate-100 text-xs space-y-1 text-slate-700">
+                        {appt.diagnosis && (
+                          <p>
+                            <span className="font-bold text-slate-900">
+                              Diagnosis:
+                            </span>{" "}
+                            {appt.diagnosis}
+                          </p>
+                        )}
+                        {appt.medications && (
+                          <p>
+                            <span className="font-bold text-slate-900">
+                              Rx / Medications:
+                            </span>{" "}
+                            {appt.medications}
+                          </p>
+                        )}
+                        {appt.followUp && (
+                          <p>
+                            <span className="font-bold text-slate-900">
+                              Follow-up:
+                            </span>{" "}
+                            {appt.followUp}
+                          </p>
+                        )}
+                      </div>
+                    )}
                   </div>
                 );
               })}
