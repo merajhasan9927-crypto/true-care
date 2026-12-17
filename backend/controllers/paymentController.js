@@ -4,7 +4,9 @@ import Payment from "../models/Payment.js";
 import User from "../models/User.js";
 
 const BACKEND_URL = "https://true-care-i4or.onrender.com";
-const FRONTEND_URL = "https://verdant-daifuku-d04903.netlify.app";
+const FRONTEND_URL = (
+  process.env.CLIENT_URL || "https://true-care.vercel.app"
+).replace(/\/+$/, "");
 
 function postFormHttps(urlString, formBody) {
   return new Promise((resolve, reject) => {
