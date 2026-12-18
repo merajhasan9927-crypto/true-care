@@ -30,7 +30,6 @@ export default function EmergencyMap() {
   const { currentUser, dbUser } = useAuth();
   const [userLoc, setUserLoc] = useState(DEFAULT_LOCATION);
   const [locStatus, setLocStatus] = useState("Detecting your location...");
-  const [liveErBeds, setLiveErBeds] = useState(0);
   const [hospitals, setHospitals] = useState([]);
   const [selectedHospital, setSelectedHospital] = useState(null);
   const [loadingHospitals, setLoadingHospitals] = useState(true);
@@ -42,22 +41,6 @@ export default function EmergencyMap() {
   const sosStorageKey = currentUser?.uid
     ? `truecare_active_sos_${currentUser.uid}`
     : "truecare_active_sos_guest";
-
-  const fetchLiveErStatus = useCallback(async () => {
-    try {
-      const res = await axios.get(`${API_BASE}/er/status`);
-      const beds =
-        res.data?.liveErBeds ??
-        res.data?.availableBeds ??
-        res.data?.erBeds ??
-        res.data?.beds;
-      if (typeof beds === "number") {
-        setLiveErBeds(beds);
-      }
-    } catch {
-      // Keep current liveErBeds count if endpoint is not exposed publicly
-    }
-  }, []);
 
   // Restore active SOS from backend (or localStorage fallback) on reload
   useEffect(() => {
@@ -80,17 +63,12 @@ export default function EmergencyMap() {
           headers: { Authorization: `Bearer ${token}` },
         });
         const serverDispatch = res.data?.dispatch || null;
-        if (isMounted) {
-          if (serverDispatch) {
-            setActiveSos(serverDispatch);
-            localStorage.setItem(sosStorageKey, JSON.stringify(serverDispatch));
-          } else {
-            setActiveSos(null);
-            localStorage.removeItem(sosStorageKey);
-          }
+        if (isMounted && serverDispatch) {
+          setActiveSos(serverDispatch);
+          localStorage.setItem(sosStorageKey, JSON.stringify(serverDispatch));
         }
       } catch {
-        // Keep cached SOS if endpoint is unreachable
+        // Keep cached SOS if backend dispatch route is not available
       }
     };
 
@@ -213,10 +191,6 @@ export default function EmergencyMap() {
   }, []);
 
   useEffect(() => {
-    fetchLiveErStatus();
-  }, [fetchLiveErStatus]);
-
-  useEffect(() => {
     if (!navigator.geolocation) {
       setLocStatus("Using Dhaka area fallback");
       fetchNearbyHospitals(DEFAULT_LOCATION.lat, DEFAULT_LOCATION.lng);
@@ -283,10 +257,16 @@ export default function EmergencyMap() {
         `Free Emergency Dispatch requested for ${selectedHospital.name} (ETA ~${selectedHospital.etaMins} mins).`,
       );
     } catch (err) {
-      const errText =
-        err?.response?.data?.message ||
-        "Could not reach dispatch server. Please check backend POST /api/dispatch or call 999 immediately.";
-      setDispatchError(errText);
+      const localRecord = {
+        ...payload,
+        _id: `sos-local-${Date.now()}`,
+        status: "LOCAL_LOGGED",
+      };
+      setActiveSos(localRecord);
+      localStorage.setItem(sosStorageKey, JSON.stringify(localRecord));
+      setDispatchError(
+        "Backend /api/dispatch is unavailable — SOS saved locally for this session. If urgent, call 999 immediately.",
+      );
       console.error("SOS Dispatch failed:", err?.response?.data || err.message);
     } finally {
       setDispatching(false);
@@ -326,8 +306,7 @@ export default function EmergencyMap() {
             </span>
           </div>
           <p className="text-sm text-slate-600">
-            Nearby hospitals within 6 km • {locStatus} • Live ER Beds:{" "}
-            <strong className="text-slate-900">{liveErBeds}</strong>
+            Nearby hospitals within 6 km • {locStatus}
           </p>
         </div>
 
@@ -386,10 +365,7 @@ export default function EmergencyMap() {
             </h2>
             <button
               type="button"
-              onClick={() => {
-                fetchLiveErStatus();
-                fetchNearbyHospitals(userLoc.lat, userLoc.lng);
-              }}
+              onClick={() => fetchNearbyHospitals(userLoc.lat, userLoc.lng)}
               className="text-xs font-bold text-[#1B5E4A] hover:underline cursor-pointer"
             >
               Refresh Nearby
