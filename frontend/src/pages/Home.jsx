@@ -2,11 +2,16 @@ import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 
 export default function Home() {
-  const { currentUser, userRole, role } = useAuth();
+  const { currentUser, userRole, role, profile } = useAuth();
 
-  // Safely read role regardless of whether AuthContext exposes userRole, role, or currentUser.role
+  // Safely read role regardless of how AuthContext exposes it
   const activeRole = String(
-    userRole || role || currentUser?.role || "patient",
+    userRole ||
+      role ||
+      profile?.role ||
+      currentUser?.role ||
+      localStorage.getItem("role") ||
+      "patient",
   ).toLowerCase();
 
   const dashboardLabel =
@@ -36,7 +41,7 @@ export default function Home() {
       title: "Emergency Path",
       desc: "Locate open emergency rooms with live available bed counts, travel times, and instant 911 ambulance dispatch.",
       linkText: "Open Emergency ER Map",
-      linkTo: currentUser ? "/emergency-map" : "/login",
+      linkTo: currentUser ? "/emergency" : "/login",
     },
     {
       title: "Continuity of Care",
@@ -82,7 +87,7 @@ export default function Home() {
                     {dashboardLabel} &rarr;
                   </Link>
                   <Link
-                    to="/emergency-map"
+                    to="/emergency"
                     className="px-6 py-3.5 bg-red-600 hover:bg-red-700 text-white font-bold rounded-2xl text-sm transition shadow-md shadow-red-200 flex items-center gap-2"
                   >
                     <span className="w-2 h-2 rounded-full bg-white animate-ping"></span>
@@ -184,7 +189,7 @@ export default function Home() {
                 Dial 999 / 911 Immediately
               </span>
               <Link
-                to={currentUser ? "/emergency-map" : "/login"}
+                to={currentUser ? "/emergency" : "/login"}
                 className="px-3 py-1 bg-white text-red-700 font-extrabold rounded-lg hover:bg-red-50 transition"
               >
                 Launch SOS Map &rarr;
@@ -268,7 +273,7 @@ export default function Home() {
               <ul className="space-y-2.5 text-xs text-slate-400">
                 <li>
                   <Link
-                    to={currentUser ? "/emergency-map" : "/login"}
+                    to={currentUser ? "/emergency" : "/login"}
                     className="hover:text-emerald-300 transition"
                   >
                     Live ER Bed Radar
@@ -276,7 +281,7 @@ export default function Home() {
                 </li>
                 <li>
                   <Link
-                    to={currentUser ? "/emergency-map" : "/login"}
+                    to={currentUser ? "/emergency" : "/login"}
                     className="hover:text-emerald-300 transition"
                   >
                     SOS Ambulance Beacon
