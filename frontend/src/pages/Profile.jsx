@@ -115,6 +115,8 @@ export default function Profile() {
   }, [currentUser]);
 
   const activeRole = String(dbUser?.role || "patient").toLowerCase();
+  const isPatient = activeRole === "patient";
+
   const idTitle =
     activeRole === "admin"
       ? "Admin ID"
@@ -144,8 +146,8 @@ export default function Profile() {
         name: formData.name,
         phone: formData.phone,
         bloodGroup: formData.bloodGroup,
-        allergies: formData.allergies,
-        chronicConditions: formData.chronicConditions,
+        allergies: isPatient ? formData.allergies : "",
+        chronicConditions: isPatient ? formData.chronicConditions : "",
         emergencyContact: {
           name: formData.contactName,
           relation: formData.contactRelation,
@@ -294,22 +296,26 @@ export default function Profile() {
                     {formData.bloodGroup}
                   </span>
                 </div>
-                <div className="py-1.5 border-b border-slate-700/60">
-                  <span className="text-slate-400 block mb-1">
-                    Known Allergies
-                  </span>
-                  <span className="font-semibold text-slate-200">
-                    {formData.allergies || "None reported"}
-                  </span>
-                </div>
-                <div className="py-1.5 border-b border-slate-700/60">
-                  <span className="text-slate-400 block mb-1">
-                    Chronic Conditions
-                  </span>
-                  <span className="font-semibold text-slate-200">
-                    {formData.chronicConditions || "None reported"}
-                  </span>
-                </div>
+                {isPatient && (
+                  <>
+                    <div className="py-1.5 border-b border-slate-700/60">
+                      <span className="text-slate-400 block mb-1">
+                        Known Allergies
+                      </span>
+                      <span className="font-semibold text-slate-200">
+                        {formData.allergies || "None reported"}
+                      </span>
+                    </div>
+                    <div className="py-1.5 border-b border-slate-700/60">
+                      <span className="text-slate-400 block mb-1">
+                        Chronic Conditions
+                      </span>
+                      <span className="font-semibold text-slate-200">
+                        {formData.chronicConditions || "None reported"}
+                      </span>
+                    </div>
+                  </>
+                )}
                 <div className="pt-2">
                   <span className="text-slate-400 block mb-1">
                     In Case of Emergency (ICE)
@@ -325,7 +331,7 @@ export default function Profile() {
             </div>
 
             {/* Staff Access Code Verification Card (For Google Sign-In / Existing Accounts) */}
-            {activeRole === "patient" && (
+            {isPatient && (
               <form
                 onSubmit={handleVerifyAccessCode}
                 className="bg-white p-5 rounded-3xl border border-slate-200 shadow-sm space-y-3"
@@ -437,51 +443,56 @@ export default function Profile() {
                 </div>
               </div>
 
-              {/* Section 2: Clinical Alerts */}
-              <div className="pt-4 border-t border-slate-100">
-                <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-400 mb-4">
-                  2. Clinical Alerts & Conditions
-                </h3>
-                <div className="space-y-4">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 uppercase mb-1">
-                      Allergies (Comma-separated)
-                    </label>
-                    <input
-                      type="text"
-                      value={formData.allergies}
-                      onChange={e =>
-                        setFormData({ ...formData, allergies: e.target.value })
-                      }
-                      placeholder="e.g. Penicillin, Peanuts, Latex"
-                      className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-lg text-sm text-slate-800 focus:ring-2 focus:ring-blue-500 outline-none"
-                    />
-                  </div>
+              {/* Section 2: Clinical Alerts (Patients Only) */}
+              {isPatient && (
+                <div className="pt-4 border-t border-slate-100">
+                  <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-400 mb-4">
+                    2. Clinical Alerts & Conditions
+                  </h3>
+                  <div className="space-y-4">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 uppercase mb-1">
+                        Allergies (Comma-separated)
+                      </label>
+                      <input
+                        type="text"
+                        value={formData.allergies}
+                        onChange={e =>
+                          setFormData({
+                            ...formData,
+                            allergies: e.target.value,
+                          })
+                        }
+                        placeholder="e.g. Penicillin, Peanuts, Latex"
+                        className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-lg text-sm text-slate-800 focus:ring-2 focus:ring-blue-500 outline-none"
+                      />
+                    </div>
 
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 uppercase mb-1">
-                      Chronic Conditions (Comma-separated)
-                    </label>
-                    <input
-                      type="text"
-                      value={formData.chronicConditions}
-                      onChange={e =>
-                        setFormData({
-                          ...formData,
-                          chronicConditions: e.target.value,
-                        })
-                      }
-                      placeholder="e.g. Asthma, Type 2 Diabetes, Hypertension"
-                      className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-lg text-sm text-slate-800 focus:ring-2 focus:ring-blue-500 outline-none"
-                    />
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 uppercase mb-1">
+                        Chronic Conditions (Comma-separated)
+                      </label>
+                      <input
+                        type="text"
+                        value={formData.chronicConditions}
+                        onChange={e =>
+                          setFormData({
+                            ...formData,
+                            chronicConditions: e.target.value,
+                          })
+                        }
+                        placeholder="e.g. Asthma, Type 2 Diabetes, Hypertension"
+                        className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-lg text-sm text-slate-800 focus:ring-2 focus:ring-blue-500 outline-none"
+                      />
+                    </div>
                   </div>
                 </div>
-              </div>
+              )}
 
               {/* Section 3: Emergency Contact */}
               <div className="pt-4 border-t border-slate-100">
                 <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-400 mb-4">
-                  3. Emergency Next-of-Kin Contact
+                  {isPatient ? "3." : "2."} Emergency Next-of-Kin Contact
                 </h3>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div>
