@@ -1,9 +1,11 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { Link } from "react-router-dom";
 import axios from "axios";
+import { io } from "socket.io-client";
 import { useAuth } from "../context/AuthContext";
 
-const API_BASE = "https://true-care-i4or.onrender.com/api";
+const SOCKET_URL = "https://true-care-i4or.onrender.com";
+const API_BASE = `${SOCKET_URL}/api`;
 
 function normalizeAppointment(item, idx = 0) {
   return {
@@ -36,10 +38,10 @@ function getStatusBadgeClass(status) {
   return "bg-amber-50 text-amber-800 border-amber-200";
 }
 
-const INITIAL_FLEET = [
-  { id: "AMB-01", zone: "Dhaka Central / ER-A", status: "Available" },
-  { id: "AMB-02", zone: "Shyampur / South Sector", status: "Available" },
-  { id: "AMB-03", zone: "Trauma & ICU Transfer", status: "Available" },
+const FLEET_UNITS = [
+  { id: "AMB-01", zone: "Dhaka Central / ER-A" },
+  { id: "AMB-02", zone: "Shyampur / South Sector" },
+  { id: "AMB-03", zone: "Trauma & ICU Transfer" },
 ];
 
 export default function AdminDashboard() {
@@ -47,7 +49,6 @@ export default function AdminDashboard() {
 
   const [appointments, setAppointments] = useState([]);
   const [sosAlerts, setSosAlerts] = useState([]);
-  const [fleet, setFleet] = useState(INITIAL_FLEET);
   const [unitDrafts, setUnitDrafts] = useState({});
 
   const [loading, setLoading] = useState(true);
@@ -100,9 +101,51 @@ export default function AdminDashboard() {
 
   useEffect(() => {
     fetchAdminData();
-    const timer = setInterval(fetchAdminData, 15000);
-    return () => clearInterval(timer);
   }, [fetchAdminData]);
+
+  // Live Socket.IO queue updates
+  useEffect(() => {
+    const socket = io(SOCKET_URL, {
+      transports: ["websocket", "polling"],
+    });
+
+    socket.on("dispatch_updated", payload => {
+      const dispatch = payload?.dispatch;
+      if (!dispatch?._id) return;
+
+      if (
+        payload.action === "resolved" ||
+        ["resolved", "cancelled"].includes(dispatch.status)
+      ) {
+        setSosAlerts(prev => prev.filter(a => a._id !== dispatch._id));
+        return;
+      }
+
+      setSosAlerts(prev => {
+        const exists = prev.some(a => a._id === dispatch._id);
+        if (exists) {
+          return prev.map(a => (a._id === dispatch._id ? dispatch : a));
+        }
+        return [dispatch, ...prev];
+      });
+    });
+
+    return () => {
+      socket.disconnect();
+    };
+  }, []);
+
+  const fleet = useMemo(() => {
+    const busyUnits = new Set(
+      sosAlerts
+        .filter(a => a.ambulanceUnit && a.status !== "resolved")
+        .map(a => a.ambulanceUnit),
+    );
+    return FLEET_UNITS.map(unit => ({
+      ...unit,
+      status: busyUnits.has(unit.id) ? "En Route" : "Available",
+    }));
+  }, [sosAlerts]);
 
   const handleAppointmentStatus = async (appointmentId, nextStatus) => {
     setBusyApptId(appointmentId);
@@ -160,11 +203,6 @@ export default function AdminDashboard() {
       if (updated) {
         setSosAlerts(prev => prev.map(a => (a._id === alertId ? updated : a)));
       }
-      setFleet(prev =>
-        prev.map(u =>
-          u.id === ambulanceUnit ? { ...u, status: "En Route" } : u,
-        ),
-      );
       setFeedback(`Ambulance ${ambulanceUnit} deployed and tracking live.`);
     } catch (err) {
       setErrorMsg(
@@ -175,7 +213,7 @@ export default function AdminDashboard() {
     }
   };
 
-  const handleResolveSos = async (alertId, ambulanceUnit) => {
+  const handleResolveSos = async alertId => {
     setBusySosId(alertId);
     setFeedback("");
     setErrorMsg("");
@@ -189,13 +227,6 @@ export default function AdminDashboard() {
       );
 
       setSosAlerts(prev => prev.filter(a => a._id !== alertId));
-      if (ambulanceUnit) {
-        setFleet(prev =>
-          prev.map(u =>
-            u.id === ambulanceUnit ? { ...u, status: "Available" } : u,
-          ),
-        );
-      }
       setFeedback("SOS alert marked as resolved.");
     } catch (err) {
       setErrorMsg(
@@ -204,17 +235,6 @@ export default function AdminDashboard() {
     } finally {
       setBusySosId("");
     }
-  };
-
-  const cycleFleetStatus = unitId => {
-    const order = ["Available", "En Route", "Returning"];
-    setFleet(prev =>
-      prev.map(u => {
-        if (u.id !== unitId) return u;
-        const next = order[(order.indexOf(u.status) + 1) % order.length];
-        return { ...u, status: next };
-      }),
-    );
   };
 
   return (
@@ -353,9 +373,7 @@ export default function AdminDashboard() {
                       <button
                         type="button"
                         disabled={isBusy}
-                        onClick={() =>
-                          handleResolveSos(alert._id, alert.ambulanceUnit)
-                        }
+                        onClick={() => handleResolveSos(alert._id)}
                         className="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-bold cursor-pointer disabled:opacity-50"
                       >
                         Resolve
@@ -373,7 +391,7 @@ export default function AdminDashboard() {
             Ambulance Fleet & Status Board
           </h2>
           <p className="text-xs text-slate-500 mt-0.5 mb-4">
-            Track response units and toggle live availability.
+            Live response unit availability synced with active dispatches.
           </p>
 
           <div className="space-y-2.5">
@@ -386,26 +404,15 @@ export default function AdminDashboard() {
                   <p className="font-bold text-sm text-slate-900">{unit.id}</p>
                   <p className="text-xs text-slate-500">Zone: {unit.zone}</p>
                 </div>
-                <div className="flex items-center gap-2">
-                  <span
-                    className={`px-2.5 py-1 rounded-full text-[11px] font-bold border ${
-                      unit.status === "Available"
-                        ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                        : unit.status === "En Route"
-                          ? "bg-red-50 text-red-700 border-red-200"
-                          : "bg-amber-50 text-amber-800 border-amber-200"
-                    }`}
-                  >
-                    {unit.status}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => cycleFleetStatus(unit.id)}
-                    className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer"
-                  >
-                    Toggle
-                  </button>
-                </div>
+                <span
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-bold border ${
+                    unit.status === "Available"
+                      ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                      : "bg-red-50 text-red-700 border-red-200"
+                  }`}
+                >
+                  {unit.status}
+                </span>
               </div>
             ))}
           </div>

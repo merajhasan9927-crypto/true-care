@@ -1,9 +1,11 @@
 import { useState, useEffect, useCallback } from "react";
 import { Link } from "react-router-dom";
 import axios from "axios";
+import { io } from "socket.io-client";
 import { useAuth } from "../context/AuthContext";
 
-const API_BASE = "https://true-care-i4or.onrender.com/api";
+const SOCKET_URL = "https://true-care-i4or.onrender.com";
+const API_BASE = `${SOCKET_URL}/api`;
 const DEFAULT_LOCATION = { lat: 23.7104, lng: 90.4074 };
 
 function getDistanceKm(lat1, lon1, lat2, lon2) {
@@ -38,7 +40,6 @@ export default function EmergencyMap() {
   const [activeSos, setActiveSos] = useState(null);
   const [dispatchError, setDispatchError] = useState("");
 
-  // Load active SOS from MongoDB on mount
   const loadActiveSos = useCallback(async () => {
     if (!currentUser) return;
     try {
@@ -58,6 +59,37 @@ export default function EmergencyMap() {
   useEffect(() => {
     loadActiveSos();
   }, [loadActiveSos]);
+
+  // Live Socket.IO updates for deployment and resolution
+  useEffect(() => {
+    if (!currentUser?.uid) return;
+
+    const socket = io(SOCKET_URL, {
+      transports: ["websocket", "polling"],
+    });
+
+    socket.on("dispatch_updated", payload => {
+      const dispatch = payload?.dispatch;
+      if (!dispatch || dispatch.userId !== currentUser.uid) return;
+
+      if (payload.action === "resolved") {
+        setActiveSos(prev => (prev?._id === dispatch._id ? null : prev));
+        return;
+      }
+
+      if (
+        payload.action === "new_sos" ||
+        payload.action === "deployed" ||
+        ["pending", "dispatched", "en-route"].includes(dispatch.status)
+      ) {
+        setActiveSos(dispatch);
+      }
+    });
+
+    return () => {
+      socket.disconnect();
+    };
+  }, [currentUser?.uid]);
 
   const fetchNearbyHospitals = useCallback(async (lat, lng) => {
     setLoadingHospitals(true);
