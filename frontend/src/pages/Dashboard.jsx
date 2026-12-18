@@ -60,9 +60,11 @@ export default function Dashboard() {
         const headers = { Authorization: `Bearer ${token}` };
 
         const apptEndpoint =
-          activeRole === "admin" || activeRole === "doctor"
-            ? "https://true-care-i4or.onrender.com/api/appointments/all"
-            : "https://true-care-i4or.onrender.com/api/appointments/my";
+          activeRole === "doctor"
+            ? "https://true-care-i4or.onrender.com/api/appointments/doctor/queue"
+            : activeRole === "admin"
+              ? "https://true-care-i4or.onrender.com/api/appointments/all"
+              : "https://true-care-i4or.onrender.com/api/appointments/my";
 
         const [profRes, appRes, sosRes, ehrRes] = await Promise.allSettled([
           axios.get("https://true-care-i4or.onrender.com/api/auth/profile", {
