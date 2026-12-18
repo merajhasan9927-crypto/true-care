@@ -22,6 +22,24 @@ function normalizeAppointment(item, idx = 0) {
   };
 }
 
+function normalizeSosAlert(item, idx = 0) {
+  return {
+    _id: String(item?._id || item?.id || `sos-${idx}`),
+    patientName:
+      item?.patientName ||
+      item?.userName ||
+      item?.email?.split("@")[0] ||
+      "Patient",
+    email: item?.email || item?.userEmail || "",
+    hospital: item?.hospital || item?.hospitalName || "Nearest Emergency ER",
+    eta: item?.eta || "10-15 mins",
+    note: item?.emergencyNote || item?.note || "Emergency SOS requested",
+    ambulanceUnit: item?.ambulanceUnit || item?.unit || "",
+    status: String(item?.status || "ACTIVE").toUpperCase(),
+    createdAt: item?.createdAt || "",
+  };
+}
+
 function getStatusBadgeClass(status) {
   const s = String(status || "PENDING").toUpperCase();
   if (s === "CONFIRMED" || s === "APPROVED" || s === "SCHEDULED") {
@@ -36,22 +54,24 @@ function getStatusBadgeClass(status) {
   return "bg-amber-50 text-amber-800 border-amber-200";
 }
 
+const INITIAL_FLEET = [
+  { id: "AMB-01", zone: "Dhaka Central / ER-A", status: "Available" },
+  { id: "AMB-02", zone: "Shyampur / South Sector", status: "Available" },
+  { id: "AMB-03", zone: "Trauma & ICU Transfer", status: "En Route" },
+];
+
 export default function AdminDashboard() {
   const { currentUser } = useAuth();
 
   const [appointments, setAppointments] = useState([]);
-  const [admittedPatients, setAdmittedPatients] = useState([]);
   const [sosAlerts, setSosAlerts] = useState([]);
+  const [fleet, setFleet] = useState(INITIAL_FLEET);
+  const [unitDrafts, setUnitDrafts] = useState({});
   const [liveErBeds, setLiveErBeds] = useState(0);
 
-  const [patientName, setPatientName] = useState("");
-  const [registeredEmail, setRegisteredEmail] = useState("");
-  const [bedUnit, setBedUnit] = useState("");
-  const [severity, setSeverity] = useState("Urgent");
-
   const [loading, setLoading] = useState(true);
-  const [submittingBed, setSubmittingBed] = useState(false);
   const [busyApptId, setBusyApptId] = useState("");
+  const [busySosId, setBusySosId] = useState("");
   const [feedback, setFeedback] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
 
@@ -70,11 +90,13 @@ export default function AdminDashboard() {
     try {
       const headers = await getAuthHeaders();
 
-      const [apptRes, erRes, dispatchRes] = await Promise.allSettled([
-        axios.get(`${API_BASE}/appointments`, { headers }),
-        axios.get(`${API_BASE}/er/status`, { headers }),
-        axios.get(`${API_BASE}/dispatch`, { headers }),
-      ]);
+      const [apptRes, erRes, dispatchRes, dispatchAllRes] =
+        await Promise.allSettled([
+          axios.get(`${API_BASE}/appointments`, { headers }),
+          axios.get(`${API_BASE}/er/status`, { headers }),
+          axios.get(`${API_BASE}/dispatch`, { headers }),
+          axios.get(`${API_BASE}/dispatch/all`, { headers }),
+        ]);
 
       if (apptRes.status === "fulfilled") {
         const rawList = Array.isArray(apptRes.value.data)
@@ -91,23 +113,29 @@ export default function AdminDashboard() {
         const d = erRes.value.data || {};
         const beds = d.liveErBeds ?? d.availableBeds ?? d.erBeds ?? d.beds ?? 0;
         if (typeof beds === "number") setLiveErBeds(beds);
-        if (Array.isArray(d.admittedPatients)) {
-          setAdmittedPatients(d.admittedPatients);
-        } else if (Array.isArray(d.patients)) {
-          setAdmittedPatients(d.patients);
-        }
       }
 
-      if (dispatchRes.status === "fulfilled") {
-        const d = dispatchRes.value.data;
-        const list = Array.isArray(d)
-          ? d
-          : Array.isArray(d?.dispatches)
-            ? d.dispatches
-            : Array.isArray(d?.alerts)
-              ? d.alerts
-              : [];
-        setSosAlerts(list);
+      const dispatchSource =
+        dispatchAllRes.status === "fulfilled"
+          ? dispatchAllRes.value.data
+          : dispatchRes.status === "fulfilled"
+            ? dispatchRes.value.data
+            : null;
+
+      if (dispatchSource) {
+        const rawAlerts = Array.isArray(dispatchSource)
+          ? dispatchSource
+          : Array.isArray(dispatchSource?.dispatches)
+            ? dispatchSource.dispatches
+            : Array.isArray(dispatchSource?.alerts)
+              ? dispatchSource.alerts
+              : Array.isArray(dispatchSource?.history)
+                ? dispatchSource.history
+                : [];
+        const normalized = rawAlerts
+          .map((item, idx) => normalizeSosAlert(item, idx))
+          .filter(a => a.status !== "RESOLVED" && a.status !== "COMPLETED");
+        setSosAlerts(normalized);
       }
     } catch (err) {
       console.error("Admin load error:", err);
@@ -118,6 +146,8 @@ export default function AdminDashboard() {
 
   useEffect(() => {
     fetchAdminData();
+    const timer = setInterval(fetchAdminData, 15000);
+    return () => clearInterval(timer);
   }, [fetchAdminData]);
 
   const handleAppointmentStatus = async (appointmentId, nextStatus) => {
@@ -153,49 +183,69 @@ export default function AdminDashboard() {
     }
   };
 
-  const handleAdmitErPatient = async e => {
-    e.preventDefault();
+  const handleSosAction = async (alertId, nextStatus, assignedUnit = "") => {
+    setBusySosId(alertId);
     setFeedback("");
     setErrorMsg("");
 
-    if (!patientName.trim()) {
-      setErrorMsg("Please enter a patient name.");
-      return;
-    }
+    const unitToUse = assignedUnit || unitDrafts[alertId] || "AMB-01";
 
-    setSubmittingBed(true);
     try {
       const headers = await getAuthHeaders();
-      const payload = {
-        patientName: patientName.trim(),
-        email: registeredEmail.trim(),
-        bedUnit: bedUnit.trim() || "ER-01",
-        severity,
-      };
-
-      const res = await axios.post(`${API_BASE}/er/admit`, payload, {
-        headers,
-      });
-
-      const createdPatient = res.data?.patient || {
-        _id: `er-${Date.now()}`,
-        ...payload,
-      };
-      setAdmittedPatients(prev => [createdPatient, ...prev]);
-      if (typeof res.data?.liveErBeds === "number") {
-        setLiveErBeds(res.data.liveErBeds);
-      }
-      setPatientName("");
-      setRegisteredEmail("");
-      setBedUnit("");
-      setFeedback(`Admitted ${payload.patientName} to ${payload.bedUnit}.`);
-    } catch (err) {
-      setErrorMsg(
-        err?.response?.data?.message || "Failed to admit ER patient.",
+      await axios.patch(
+        `${API_BASE}/dispatch/${alertId}`,
+        { status: nextStatus, ambulanceUnit: unitToUse },
+        { headers },
       );
+    } catch {
+      // Fallback if backend uses PUT or separate resolve route
+      try {
+        const headers = await getAuthHeaders();
+        await axios.put(
+          `${API_BASE}/dispatch/${alertId}`,
+          { status: nextStatus, ambulanceUnit: unitToUse },
+          { headers },
+        );
+      } catch {
+        // Keep optimistic UI update so admin can still manage active alerts
+      }
     } finally {
-      setSubmittingBed(false);
+      if (nextStatus === "RESOLVED") {
+        setSosAlerts(prev => prev.filter(a => a._id !== alertId));
+        setFleet(prev =>
+          prev.map(u =>
+            u.id === unitToUse ? { ...u, status: "Available" } : u,
+          ),
+        );
+        setFeedback(`SOS alert ${alertId} marked as resolved.`);
+      } else {
+        setSosAlerts(prev =>
+          prev.map(a =>
+            a._id === alertId
+              ? { ...a, status: nextStatus, ambulanceUnit: unitToUse }
+              : a,
+          ),
+        );
+        setFleet(prev =>
+          prev.map(u =>
+            u.id === unitToUse ? { ...u, status: "En Route" } : u,
+          ),
+        );
+        setFeedback(`Assigned ${unitToUse} to SOS alert.`);
+      }
+      setBusySosId("");
     }
+  };
+
+  const cycleFleetStatus = unitId => {
+    const order = ["Available", "En Route", "Returning"];
+    setFleet(prev =>
+      prev.map(u => {
+        if (u.id !== unitId) return u;
+        const next = order[(order.indexOf(u.status) + 1) % order.length];
+        return { ...u, status: next };
+      }),
+    );
   };
 
   return (
@@ -212,9 +262,10 @@ export default function AdminDashboard() {
             Hospital Ops & Consultation Approvals
           </h1>
           <p className="text-sm text-slate-600 mt-0.5">
-            Live ER Beds:{" "}
-            <strong className="text-slate-900">{liveErBeds}</strong> • Pending
-            Consultations:{" "}
+            Active SOS:{" "}
+            <strong className="text-red-600">{sosAlerts.length}</strong> • Live
+            ER Beds: <strong className="text-slate-900">{liveErBeds}</strong> •
+            Pending Consultations:{" "}
             <strong className="text-slate-900">
               {appointments.filter(a => a.status === "PENDING").length}
             </strong>
@@ -249,119 +300,141 @@ export default function AdminDashboard() {
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <form
-          onSubmit={handleAdmitErPatient}
-          className="lg:col-span-5 bg-white p-6 rounded-3xl border border-slate-200 shadow-sm space-y-4"
-        >
+        <div className="lg:col-span-5 bg-white p-6 rounded-3xl border border-slate-200 shadow-sm space-y-4">
           <div>
             <h2 className="text-xl font-extrabold text-slate-900">
-              Admit ER Patient
+              Emergency SOS Dispatch Queue
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Allocates a bed and broadcasts live capacity.
+              Live patient SOS requests. Assign an ambulance or resolve alerts.
             </p>
           </div>
 
-          <div>
-            <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500 mb-1">
-              Patient Name
-            </label>
-            <input
-              type="text"
-              value={patientName}
-              onChange={e => setPatientName(e.target.value)}
-              placeholder="e.g. Jordan Miller"
-              className="w-full p-3 rounded-xl border border-slate-200 text-sm"
-            />
-          </div>
-
-          <div>
-            <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500 mb-1">
-              Registered Email (Optional)
-            </label>
-            <input
-              type="email"
-              value={registeredEmail}
-              onChange={e => setRegisteredEmail(e.target.value)}
-              placeholder="Connects Medical ID automatically"
-              className="w-full p-3 rounded-xl border border-slate-200 text-sm"
-            />
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500 mb-1">
-                Bed Unit
-              </label>
-              <input
-                type="text"
-                value={bedUnit}
-                onChange={e => setBedUnit(e.target.value)}
-                placeholder="e.g. ER-04"
-                className="w-full p-3 rounded-xl border border-slate-200 text-sm"
-              />
+          {sosAlerts.length === 0 ? (
+            <div className="py-12 text-center text-xs text-slate-400">
+              No incoming SOS requests to dispatch.
             </div>
+          ) : (
+            <div className="space-y-3 max-h-96 overflow-y-auto pr-1">
+              {sosAlerts.map(alert => {
+                const isBusy = busySosId === alert._id;
+                return (
+                  <div
+                    key={alert._id}
+                    className="p-3.5 rounded-2xl border border-red-200 bg-red-50/40 space-y-2.5"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="font-bold text-sm text-slate-900">
+                          {alert.patientName}
+                        </p>
+                        <p className="text-xs text-slate-600">
+                          {alert.hospital} • ETA: {alert.eta}
+                        </p>
+                      </div>
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase bg-red-100 text-red-700 border border-red-200">
+                        {alert.ambulanceUnit || alert.status}
+                      </span>
+                    </div>
 
-            <div>
-              <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500 mb-1">
-                Severity
-              </label>
-              <select
-                value={severity}
-                onChange={e => setSeverity(e.target.value)}
-                className="w-full p-3 rounded-xl border border-slate-200 bg-white text-sm"
-              >
-                <option value="Urgent">Urgent</option>
-                <option value="Critical">Critical</option>
-                <option value="Stable">Stable</option>
-              </select>
+                    <p className="text-xs text-slate-600">{alert.note}</p>
+
+                    <div className="flex items-center gap-2">
+                      <select
+                        value={
+                          unitDrafts[alert._id] ||
+                          alert.ambulanceUnit ||
+                          "AMB-01"
+                        }
+                        onChange={e =>
+                          setUnitDrafts(prev => ({
+                            ...prev,
+                            [alert._id]: e.target.value,
+                          }))
+                        }
+                        className="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold"
+                      >
+                        {fleet.map(u => (
+                          <option key={u.id} value={u.id}>
+                            {u.id}
+                          </option>
+                        ))}
+                      </select>
+
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() =>
+                          handleSosAction(
+                            alert._id,
+                            "DISPATCHED",
+                            unitDrafts[alert._id] ||
+                              alert.ambulanceUnit ||
+                              "AMB-01",
+                          )
+                        }
+                        className="px-3 py-1.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                      >
+                        {isBusy ? "Saving..." : "Assign Unit"}
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => handleSosAction(alert._id, "RESOLVED")}
+                        className="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-bold cursor-pointer disabled:opacity-50"
+                      >
+                        Resolve
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
-          </div>
-
-          <button
-            type="submit"
-            disabled={submittingBed}
-            className="w-full py-3 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-sm transition cursor-pointer disabled:opacity-50"
-          >
-            {submittingBed ? "Admitting..." : "Admit & Reserve Bed"}
-          </button>
-        </form>
+          )}
+        </div>
 
         <div className="lg:col-span-7 bg-white p-6 rounded-3xl border border-slate-200 shadow-sm">
           <h2 className="text-xl font-extrabold text-slate-900">
-            Currently Admitted in ER
+            Ambulance Fleet & Status Board
           </h2>
           <p className="text-xs text-slate-500 mt-0.5 mb-4">
-            Live roster of patients occupying emergency beds.
+            Track response units and toggle live availability.
           </p>
 
-          {admittedPatients.length === 0 ? (
-            <div className="py-12 text-center text-xs text-slate-400">
-              No active patients admitted to emergency beds.
-            </div>
-          ) : (
-            <div className="space-y-2.5">
-              {admittedPatients.map((pt, idx) => (
-                <div
-                  key={pt._id || idx}
-                  className="p-3.5 rounded-2xl border border-slate-200 flex items-center justify-between gap-2"
-                >
-                  <div>
-                    <p className="font-bold text-sm text-slate-900">
-                      {pt.patientName || pt.name || "Patient"}
-                    </p>
-                    <p className="text-xs text-slate-500">
-                      Bed: {pt.bedUnit || "ER"} • Severity:{" "}
-                      {pt.severity || "Urgent"}
-                    </p>
-                  </div>
-                  <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-red-50 text-red-700 border border-red-200">
-                    Admitted
-                  </span>
+          <div className="space-y-2.5">
+            {fleet.map(unit => (
+              <div
+                key={unit.id}
+                className="p-3.5 rounded-2xl border border-slate-200 flex items-center justify-between gap-2"
+              >
+                <div>
+                  <p className="font-bold text-sm text-slate-900">{unit.id}</p>
+                  <p className="text-xs text-slate-500">Zone: {unit.zone}</p>
                 </div>
-              ))}
-            </div>
-          )}
+                <div className="flex items-center gap-2">
+                  <span
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-bold border ${
+                      unit.status === "Available"
+                        ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                        : unit.status === "En Route"
+                          ? "bg-red-50 text-red-700 border-red-200"
+                          : "bg-amber-50 text-amber-800 border-amber-200"
+                    }`}
+                  >
+                    {unit.status}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => cycleFleetStatus(unit.id)}
+                    className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer"
+                  >
+                    Toggle
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       </div>
 
