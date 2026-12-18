@@ -15,6 +15,39 @@ const BLOOD_GROUPS = [
   "O-",
 ];
 
+function buildRoleIdentifier(role, dbUser, currentUser) {
+  const normalizedRole = String(role || "patient").toLowerCase();
+  const prefix =
+    normalizedRole === "admin"
+      ? "ADM"
+      : normalizedRole === "doctor"
+        ? "DOC"
+        : "MED";
+
+  const explicitId =
+    dbUser?.staffId || dbUser?.doctorId || dbUser?.adminId || dbUser?.medicalId;
+
+  if (explicitId) {
+    return String(explicitId).toUpperCase();
+  }
+
+  const seed = String(
+    dbUser?._id ||
+      dbUser?.id ||
+      currentUser?.uid ||
+      currentUser?.email ||
+      "USER",
+  );
+
+  let hash = 0;
+  for (let i = 0; i < seed.length; i += 1) {
+    hash = (hash * 31 + seed.charCodeAt(i)) % 1000000;
+  }
+
+  const code = String(Math.abs(hash)).padStart(6, "0");
+  return `${prefix}-${code}`;
+}
+
 export default function Profile() {
   const { currentUser, dbUser, setDbUser } = useAuth();
   const [loading, setLoading] = useState(true);
@@ -22,6 +55,7 @@ export default function Profile() {
   const [verifyingCode, setVerifyingCode] = useState(false);
   const [accessCode, setAccessCode] = useState("");
   const [showAccessCode, setShowAccessCode] = useState(false);
+  const [copiedId, setCopiedId] = useState(false);
   const [message, setMessage] = useState({ type: "", text: "" });
 
   const [formData, setFormData] = useState({
@@ -80,6 +114,25 @@ export default function Profile() {
     };
   }, [currentUser]);
 
+  const activeRole = String(dbUser?.role || "patient").toLowerCase();
+  const idTitle =
+    activeRole === "admin"
+      ? "Admin ID"
+      : activeRole === "doctor"
+        ? "Doctor ID"
+        : "Medical ID";
+  const dynamicId = buildRoleIdentifier(activeRole, dbUser, currentUser);
+
+  const handleCopyId = async () => {
+    try {
+      await navigator.clipboard.writeText(dynamicId);
+      setCopiedId(true);
+      setTimeout(() => setCopiedId(false), 1800);
+    } catch (err) {
+      console.error("Failed to copy ID:", err);
+    }
+  };
+
   const handleSubmit = async e => {
     e.preventDefault();
     setSaving(true);
@@ -114,14 +167,14 @@ export default function Profile() {
 
       setMessage({
         type: "success",
-        text: "Emergency Medical ID updated successfully!",
+        text: `${idTitle} updated successfully!`,
       });
     } catch (err) {
       setMessage({
         type: "error",
         text:
           err.response?.data?.message ||
-          "Failed to save Medical ID. Please try again.",
+          `Failed to save ${idTitle}. Please try again.`,
       });
       console.error("Backend profile save error:", err.message);
     } finally {
@@ -172,8 +225,6 @@ export default function Profile() {
     }
   };
 
-  const activeRole = dbUser?.role || "patient";
-
   return (
     <div className="max-w-5xl mx-auto px-4 py-8">
       <Link
@@ -184,26 +235,27 @@ export default function Profile() {
       </Link>
 
       <div className="mb-8">
-        <h1 className="text-3xl font-extrabold text-slate-800">
-          Emergency Medical ID
-        </h1>
+        <h1 className="text-3xl font-extrabold text-slate-800">{idTitle}</h1>
         <p className="text-slate-600 text-sm">
-          Keep your critical medical identifiers updated for emergency
-          responders and ambulance dispatch teams.
+          {activeRole === "admin"
+            ? "Hospital operations administrator identity and emergency contact profile."
+            : activeRole === "doctor"
+              ? "Verified clinician identity, credential reference, and emergency profile."
+              : "Keep your critical medical identifiers updated for emergency responders and ambulance dispatch teams."}
         </p>
       </div>
 
       {loading ? (
-        <p className="text-slate-500">Loading your Medical ID...</p>
+        <p className="text-slate-500">Loading your {idTitle}...</p>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          {/* Left Column: Live Emergency ID Card + Staff Access Verification */}
+          {/* Left Column: Live Role ID Card + Staff Access Verification */}
           <div className="space-y-6">
             <div className="bg-linear-to-br from-slate-900 to-slate-800 text-white p-6 rounded-3xl shadow-lg border border-slate-700">
               <div className="flex justify-between items-center border-b border-slate-700 pb-4 mb-4">
                 <div>
                   <span className="text-[10px] font-black uppercase tracking-widest text-red-400 block">
-                    Emergency Medical ID
+                    {idTitle}
                   </span>
                   <h3 className="text-lg font-extrabold mt-0.5">
                     {formData.name || currentUser?.email?.split("@")[0]}
@@ -215,6 +267,21 @@ export default function Profile() {
               </div>
 
               <div className="space-y-3 text-xs">
+                <div className="flex justify-between items-center py-1.5 border-b border-slate-700/60 gap-2">
+                  <span className="text-slate-400">{idTitle} Number</span>
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono font-extrabold text-amber-300">
+                      {dynamicId}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleCopyId}
+                      className="px-2 py-0.5 rounded bg-slate-700 hover:bg-slate-600 text-[10px] font-bold text-white cursor-pointer"
+                    >
+                      {copiedId ? "Copied" : "Copy"}
+                    </button>
+                  </div>
+                </div>
                 <div className="flex justify-between py-1.5 border-b border-slate-700/60">
                   <span className="text-slate-400">System Role</span>
                   <span className="font-bold uppercase text-emerald-400">
@@ -478,7 +545,7 @@ export default function Profile() {
                 disabled={saving}
                 className="w-full py-3.5 bg-[#1B5E4A] hover:bg-[#154b3b] text-white font-bold rounded-xl text-sm transition shadow-sm cursor-pointer disabled:opacity-50"
               >
-                {saving ? "Saving Changes..." : "Save Medical ID"}
+                {saving ? "Saving Changes..." : `Save ${idTitle}`}
               </button>
             </form>
           </div>

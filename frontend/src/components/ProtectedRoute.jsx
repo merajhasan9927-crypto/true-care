@@ -23,9 +23,22 @@ export default function ProtectedRoute({ children, allowedRoles }) {
     return <Navigate to="/login" replace />;
   }
 
-  const userRole = dbUser?.role || "patient";
+  const userRole = String(dbUser?.role || "patient").toLowerCase();
+  const normalizedAllowed = Array.isArray(allowedRoles)
+    ? allowedRoles.map(role => String(role).toLowerCase())
+    : null;
 
-  if (allowedRoles && !allowedRoles.includes(userRole)) {
+  if (normalizedAllowed && !normalizedAllowed.includes(userRole)) {
+    const allowedLabels = normalizedAllowed
+      .map(role =>
+        role === "admin"
+          ? "Hospital Administrators"
+          : role === "doctor"
+            ? "Medical Doctors"
+            : "Patients",
+      )
+      .join(" and ");
+
     return (
       <div className="max-w-xl mx-auto px-4 py-20 text-center">
         <div className="bg-white p-8 rounded-3xl border border-slate-200 shadow-sm">
@@ -33,13 +46,12 @@ export default function ProtectedRoute({ children, allowedRoles }) {
             !
           </span>
           <h2 className="text-2xl font-extrabold text-slate-800 mb-2">
-            Staff Authorization Required
+            Role Authorization Required
           </h2>
           <p className="text-xs sm:text-sm text-slate-600 mb-6 leading-relaxed">
             Your account is currently set to{" "}
-            <b className="uppercase text-slate-900">{userRole}</b>. This portal
-            is restricted to verified Hospital Administrators and Medical
-            Doctors.
+            <b className="uppercase text-slate-900">{userRole}</b>. This route
+            is restricted to {allowedLabels}.
           </p>
 
           <div className="flex justify-center">

@@ -6,7 +6,7 @@ import Home from "./pages/Home";
 import Auth from "./pages/Auth";
 import Dashboard from "./pages/Dashboard";
 import AiDiagnosis from "./pages/AiDiagnosis";
-import EmergencyMap from "./pages/EmergencyMap"; // <-- Verify exact name of EmergencyM... in sidebar
+import EmergencyMap from "./pages/EmergencyMap";
 import Appointments from "./pages/Appointments";
 import MedicalRecords from "./pages/MedicalRecords";
 import Profile from "./pages/Profile";
@@ -35,25 +35,27 @@ export default function App() {
                 }
               />
               <Route
-                path="/diagnosis"
+                path="/profile"
                 element={
                   <ProtectedRoute>
-                    <AiDiagnosis />
+                    <Profile />
                   </ProtectedRoute>
                 }
               />
+
+              {/* Patient-Only Clinical & Billing Routes */}
               <Route
-                path="/emergency"
+                path="/diagnosis"
                 element={
-                  <ProtectedRoute>
-                    <EmergencyMap />
+                  <ProtectedRoute allowedRoles={["patient"]}>
+                    <AiDiagnosis />
                   </ProtectedRoute>
                 }
               />
               <Route
                 path="/appointments"
                 element={
-                  <ProtectedRoute>
+                  <ProtectedRoute allowedRoles={["patient"]}>
                     <Appointments />
                   </ProtectedRoute>
                 }
@@ -61,16 +63,26 @@ export default function App() {
               <Route
                 path="/records"
                 element={
-                  <ProtectedRoute>
+                  <ProtectedRoute allowedRoles={["patient"]}>
                     <MedicalRecords />
                   </ProtectedRoute>
                 }
               />
               <Route
-                path="/profile"
+                path="/payments"
                 element={
-                  <ProtectedRoute>
-                    <Profile />
+                  <ProtectedRoute allowedRoles={["patient"]}>
+                    <PatientPayments />
+                  </ProtectedRoute>
+                }
+              />
+
+              {/* Emergency ER (Patients & Hospital Admins) */}
+              <Route
+                path="/emergency"
+                element={
+                  <ProtectedRoute allowedRoles={["patient", "admin"]}>
+                    <EmergencyMap />
                   </ProtectedRoute>
                 }
               />
@@ -91,14 +103,6 @@ export default function App() {
                 element={
                   <ProtectedRoute allowedRoles={["admin"]}>
                     <AdminDashboard />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/payments"
-                element={
-                  <ProtectedRoute allowedRoles={["patient"]}>
-                    <PatientPayments />
                   </ProtectedRoute>
                 }
               />
