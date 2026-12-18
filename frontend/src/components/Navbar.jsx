@@ -6,7 +6,14 @@ export default function Navbar() {
   const location = useLocation();
   const navigate = useNavigate();
 
-  const role = dbUser?.role || "patient";
+  const role = String(dbUser?.role || "patient").toLowerCase();
+
+  const idLabel =
+    role === "admin"
+      ? "Admin ID"
+      : role === "doctor"
+        ? "Doctor ID"
+        : "Medical ID";
 
   const handleLogout = async () => {
     try {
@@ -42,23 +49,36 @@ export default function Navbar() {
               <Link to="/dashboard" className={navLinkClass("/dashboard")}>
                 Dashboard
               </Link>
-              <Link to="/diagnosis" className={navLinkClass("/diagnosis")}>
-                AI Diagnosis
-              </Link>
-              <Link to="/emergency" className={navLinkClass("/emergency")}>
-                Emergency ER
-              </Link>
-              <Link
-                to="/appointments"
-                className={navLinkClass("/appointments")}
-              >
-                Appointments
-              </Link>
-              <Link to="/records" className={navLinkClass("/records")}>
-                Health Records
-              </Link>
+
+              {role === "patient" && (
+                <Link to="/diagnosis" className={navLinkClass("/diagnosis")}>
+                  AI Diagnosis
+                </Link>
+              )}
+
+              {(role === "patient" || role === "admin") && (
+                <Link to="/emergency" className={navLinkClass("/emergency")}>
+                  Emergency ER
+                </Link>
+              )}
+
+              {role === "patient" && (
+                <Link
+                  to="/appointments"
+                  className={navLinkClass("/appointments")}
+                >
+                  Appointments
+                </Link>
+              )}
+
+              {role === "patient" && (
+                <Link to="/records" className={navLinkClass("/records")}>
+                  Health Records
+                </Link>
+              )}
+
               <Link to="/profile" className={navLinkClass("/profile")}>
-                Medical ID
+                {idLabel}
               </Link>
 
               {role === "doctor" && (
@@ -72,6 +92,7 @@ export default function Navbar() {
                   Hospital Ops
                 </Link>
               )}
+
               {role === "patient" && (
                 <Link to="/payments" className={navLinkClass("/payments")}>
                   Payments

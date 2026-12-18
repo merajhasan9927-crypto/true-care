@@ -2,7 +2,19 @@ import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 
 export default function Home() {
-  const { currentUser } = useAuth();
+  const { currentUser, userRole, role } = useAuth();
+
+  // Safely read role regardless of whether AuthContext exposes userRole, role, or currentUser.role
+  const activeRole = String(
+    userRole || role || currentUser?.role || "patient",
+  ).toLowerCase();
+
+  const dashboardLabel =
+    activeRole === "doctor"
+      ? "Go to Doctor Dashboard"
+      : activeRole === "admin"
+        ? "Go to Admin Dashboard"
+        : "Go to Patient Dashboard";
 
   const capabilities = [
     "AI symptom screening in seconds (Gemini 3.8 Flash)",
@@ -67,7 +79,7 @@ export default function Home() {
                     to="/dashboard"
                     className="px-6 py-3.5 bg-[#1B5E4A] hover:bg-[#154b3b] text-white font-bold rounded-2xl text-sm transition shadow-md shadow-emerald-900/10"
                   >
-                    Go to Patient Dashboard &rarr;
+                    {dashboardLabel} &rarr;
                   </Link>
                   <Link
                     to="/emergency-map"

@@ -1,4 +1,9 @@
-import { BrowserRouter as Router, Routes, Route } from "react-router-dom";
+import {
+  BrowserRouter as Router,
+  Routes,
+  Route,
+  Navigate,
+} from "react-router-dom";
 import { AuthProvider } from "./context/AuthContext";
 import Navbar from "./components/Navbar";
 import ProtectedRoute from "./components/ProtectedRoute";
@@ -77,14 +82,19 @@ export default function App() {
                 }
               />
 
-              {/* Emergency ER (Patients & Hospital Admins) */}
+              {/* Emergency ER (All Authenticated Roles) */}
               <Route
                 path="/emergency"
                 element={
-                  <ProtectedRoute allowedRoles={["patient", "admin"]}>
+                  <ProtectedRoute allowedRoles={["patient", "doctor", "admin"]}>
                     <EmergencyMap />
                   </ProtectedRoute>
                 }
+              />
+              {/* Redirect old /emergency-map links to /emergency */}
+              <Route
+                path="/emergency-map"
+                element={<Navigate to="/emergency" replace />}
               />
 
               {/* Doctor-Only Clinical Route */}
@@ -106,6 +116,9 @@ export default function App() {
                   </ProtectedRoute>
                 }
               />
+
+              {/* Fallback so unknown routes never show a blank page */}
+              <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </main>
         </div>
