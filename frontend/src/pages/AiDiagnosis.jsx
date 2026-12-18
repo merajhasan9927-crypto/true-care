@@ -5,6 +5,12 @@ import { useAuth } from "../context/AuthContext";
 import { usePaymentEntitlements } from "../hooks/usePaymentEntitlements";
 import ServicePaywall from "../components/ServicePaywall";
 
+function formatActionLabel(action) {
+  if (action === "emergency") return "EMERGENCY";
+  if (action === "home-care") return "HOME TREATMENT";
+  return "CONSULT DOCTOR";
+}
+
 export default function AiDiagnosis() {
   const { currentUser } = useAuth();
   const {
@@ -288,7 +294,7 @@ export default function AiDiagnosis() {
                           : "bg-emerald-100 text-emerald-800"
                     }`}
                   >
-                    {result.recommendedAction.replace("-", " ")}
+                    {formatActionLabel(result.recommendedAction)}
                   </span>
                 </div>
 
@@ -333,6 +339,14 @@ export default function AiDiagnosis() {
                       className="flex-1 text-center bg-purple-600 hover:bg-purple-700 text-white font-bold py-2.5 px-4 rounded-xl text-xs transition"
                     >
                       Schedule Specialist Consultation &rarr;
+                    </Link>
+                  )}
+                  {result.recommendedAction === "home-care" && (
+                    <Link
+                      to="/appointments"
+                      className="flex-1 text-center bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 px-4 rounded-xl text-xs transition"
+                    >
+                      Book Doctor if Symptoms Persist &rarr;
                     </Link>
                   )}
                   <button
@@ -387,7 +401,7 @@ export default function AiDiagnosis() {
                               : "bg-emerald-100 text-emerald-700"
                         }`}
                       >
-                        {record.recommendedAction}
+                        {formatActionLabel(record.recommendedAction)}
                       </span>
                       <span className="text-[10px] text-slate-400">
                         {new Date(record.createdAt).toLocaleDateString()}
