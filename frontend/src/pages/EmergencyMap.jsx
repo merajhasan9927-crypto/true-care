@@ -8,26 +8,6 @@ const SOCKET_URL = "https://true-care-i4or.onrender.com";
 const API_BASE = `${SOCKET_URL}/api`;
 const DEFAULT_LOCATION = { lat: 23.7104, lng: 90.4074 };
 
-function getDistanceKm(lat1, lon1, lat2, lon2) {
-  const toRad = v => (v * Math.PI) / 180;
-  const R = 6371;
-  const dLat = toRad(lat2 - lat1);
-  const dLon = toRad(lon2 - lon1);
-  const a =
-    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos(toRad(lat1)) *
-      Math.cos(toRad(lat2)) *
-      Math.sin(dLon / 2) *
-      Math.sin(dLon / 2);
-  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-}
-
-function getFacilityBadge(tags = {}) {
-  if (tags.emergency === "yes") return "Emergency Department";
-  if (tags.healthcare === "hospital") return "Hospital";
-  return "24/7 Medical Facility";
-}
-
 export default function EmergencyMap() {
   const { currentUser } = useAuth();
   const [userLoc, setUserLoc] = useState(DEFAULT_LOCATION);
@@ -35,6 +15,7 @@ export default function EmergencyMap() {
   const [hospitals, setHospitals] = useState([]);
   const [selectedHospital, setSelectedHospital] = useState(null);
   const [loadingHospitals, setLoadingHospitals] = useState(true);
+  const [hospitalError, setHospitalError] = useState("");
   const [dispatching, setDispatching] = useState(false);
   const [resolving, setResolving] = useState(false);
   const [activeSos, setActiveSos] = useState(null);
@@ -91,113 +72,41 @@ export default function EmergencyMap() {
     };
   }, [currentUser?.uid]);
 
+  // Fetch live nearby hospitals from your Render backend (Overpass API)
   const fetchNearbyHospitals = useCallback(async (lat, lng) => {
     setLoadingHospitals(true);
+    setHospitalError("");
     try {
-      const query = `
-        [out:json][timeout:15];
-        (
-          node["amenity"="hospital"](around:6000,${lat},${lng});
-          way["amenity"="hospital"](around:6000,${lat},${lng});
-        );
-        out center;
-      `;
+      const res = await axios.get(`${API_BASE}/maps/nearby`, {
+        params: { lat, lng },
+        timeout: 20000,
+      });
 
-      const res = await axios.post(
-        "https://overpass-api.de/api/interpreter",
-        `data=${encodeURIComponent(query)}`,
-        { headers: { "Content-Type": "application/x-www-form-urlencoded" } },
+      const list = Array.isArray(res.data?.hospitals) ? res.data.hospitals : [];
+
+      const parsed = list.map(h => ({
+        id: h.id,
+        name: h.name,
+        facilityType: h.status || "Open 24/7",
+        address: h.address || "OpenStreetMap Verified Location",
+        lat: h.lat,
+        lng: h.lng,
+        distanceText: h.distance || "N/A",
+        etaText: h.eta || "N/A",
+        phone: h.phone || "999",
+        erBedsAvailable:
+          typeof h.erBedsAvailable === "number" ? h.erBedsAvailable : null,
+      }));
+
+      setHospitals(parsed);
+      setSelectedHospital(parsed[0] || null);
+    } catch (err) {
+      console.error("Nearby hospitals error:", err?.message || err);
+      setHospitals([]);
+      setSelectedHospital(null);
+      setHospitalError(
+        "Could not load nearby hospitals right now. Click Refresh Nearby to try again.",
       );
-
-      const elements = Array.isArray(res.data?.elements)
-        ? res.data.elements
-        : [];
-
-      const parsed = elements
-        .map((el, index) => {
-          const hLat = el.lat ?? el.center?.lat;
-          const hLng = el.lon ?? el.center?.lon;
-          if (typeof hLat !== "number" || typeof hLng !== "number") return null;
-
-          const tags = el.tags || {};
-          const name =
-            tags.name || tags["name:en"] || `Nearby Hospital #${index + 1}`;
-          const distanceKm = getDistanceKm(lat, lng, hLat, hLng);
-          const etaMins = Math.max(5, Math.round((distanceKm / 25) * 60));
-          const phone = tags.phone || tags["contact:phone"] || "999";
-          const address =
-            tags["addr:full"] ||
-            tags["addr:street"] ||
-            tags["addr:suburb"] ||
-            "Nearby area";
-
-          return {
-            id: String(el.id || index),
-            name,
-            facilityType: getFacilityBadge(tags),
-            address,
-            lat: hLat,
-            lng: hLng,
-            distanceKm: Number(distanceKm.toFixed(1)),
-            etaMins,
-            phone,
-          };
-        })
-        .filter(Boolean)
-        .sort((a, b) => a.distanceKm - b.distanceKm)
-        .slice(0, 8);
-
-      if (parsed.length > 0) {
-        setHospitals(parsed);
-        setSelectedHospital(parsed[0]);
-      } else {
-        throw new Error("No OSM hospitals in range");
-      }
-    } catch {
-      const fallback = [
-        {
-          id: "hosp-1",
-          name: "Dhaka Medical College & Hospital (Emergency)",
-          facilityType: "Emergency Department",
-          address: "Secretariat Rd, Dhaka",
-          lat: lat + 0.018,
-          lng: lng + 0.012,
-          distanceKm: Number(
-            getDistanceKm(lat, lng, lat + 0.018, lng + 0.012).toFixed(1),
-          ),
-          etaMins: 14,
-          phone: "999",
-        },
-        {
-          id: "hosp-2",
-          name: "Local 24/7 Emergency & Trauma Center",
-          facilityType: "Emergency Department",
-          address: "Nearby Dhaka corridor",
-          lat: lat - 0.015,
-          lng: lng + 0.022,
-          distanceKm: Number(
-            getDistanceKm(lat, lng, lat - 0.015, lng + 0.022).toFixed(1),
-          ),
-          etaMins: 12,
-          phone: "999",
-        },
-        {
-          id: "hosp-3",
-          name: "Asgar Ali / Nearby General Hospital",
-          facilityType: "Hospital",
-          address: "Gandaria / Jatrabari belt",
-          lat: lat + 0.026,
-          lng: lng - 0.015,
-          distanceKm: Number(
-            getDistanceKm(lat, lng, lat + 0.026, lng - 0.015).toFixed(1),
-          ),
-          etaMins: 18,
-          phone: "10663",
-        },
-      ].sort((a, b) => a.distanceKm - b.distanceKm);
-
-      setHospitals(fallback);
-      setSelectedHospital(fallback[0]);
     } finally {
       setLoadingHospitals(false);
     }
@@ -242,7 +151,7 @@ export default function EmergencyMap() {
         {
           lat: userLoc.lat,
           lng: userLoc.lng,
-          emergencyNote: `SOS requested for ${selectedHospital.name} (${selectedHospital.distanceKm} km away, ETA ~${selectedHospital.etaMins} mins)`,
+          emergencyNote: `SOS requested for ${selectedHospital.name} (${selectedHospital.distanceText} away, ETA ~${selectedHospital.etaText})`,
         },
         { headers: { Authorization: `Bearer ${token}` } },
       );
@@ -408,10 +317,21 @@ export default function EmergencyMap() {
             <div className="bg-white p-6 rounded-2xl border border-slate-200 text-xs text-slate-500">
               Searching nearby hospitals around you...
             </div>
+          ) : hospitalError ? (
+            <div className="bg-amber-50 p-5 rounded-2xl border border-amber-200 text-xs text-amber-800 font-semibold">
+              {hospitalError}
+            </div>
+          ) : hospitals.length === 0 ? (
+            <div className="bg-white p-6 rounded-2xl border border-slate-200 text-xs text-slate-500">
+              No hospitals found within 6 km. Click Refresh Nearby to try again.
+            </div>
           ) : (
             <div className="space-y-2.5 max-h-[340px] overflow-y-auto pr-1">
               {hospitals.map(hosp => {
                 const isSelected = selectedHospital?.id === hosp.id;
+                const hasBedData = hosp.erBedsAvailable !== null;
+                const bedAvailable = hasBedData && hosp.erBedsAvailable > 0;
+
                 return (
                   <div
                     key={hosp.id}
@@ -427,18 +347,39 @@ export default function EmergencyMap() {
                         {hosp.name}
                       </h3>
                       <span className="text-xs font-black text-[#1B5E4A] shrink-0">
-                        {hosp.distanceKm} km
+                        {hosp.distanceText}
                       </span>
                     </div>
 
                     <div className="flex items-center justify-between text-[11px] text-slate-600 mt-2">
-                      <span>ETA: ~{hosp.etaMins} mins</span>
+                      <span>ETA: ~{hosp.etaText}</span>
                       <span className="font-semibold text-slate-700">
                         {hosp.facilityType}
                       </span>
                     </div>
 
-                    <p className="text-[11px] text-slate-400 mt-1 truncate">
+                    {/* Bed Availability Badge */}
+                    <div className="mt-2">
+                      {hasBedData ? (
+                        <span
+                          className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                            bedAvailable
+                              ? "bg-emerald-100 text-emerald-800"
+                              : "bg-red-100 text-red-700"
+                          }`}
+                        >
+                          {bedAvailable
+                            ? `Beds Available: ${hosp.erBedsAvailable}`
+                            : "No ER Beds Available"}
+                        </span>
+                      ) : (
+                        <span className="inline-block px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-600">
+                          Bed Status: Call to Confirm
+                        </span>
+                      )}
+                    </div>
+
+                    <p className="text-[11px] text-slate-400 mt-1.5 truncate">
                       {hosp.address}
                     </p>
 
