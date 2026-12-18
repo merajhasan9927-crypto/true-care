@@ -198,8 +198,9 @@ export default function EmergencyMap() {
         (a, b) => parseFloat(a.distanceText) - parseFloat(b.distanceText),
       );
 
-      setHospitals(fallbackParsed);
-      setSelectedHospital(fallbackParsed[0]);
+      // Keep existing live hospitals if already loaded instead of flashing fallback
+      setHospitals(prev => (prev.length > 0 ? prev : fallbackParsed));
+      setSelectedHospital(prev => prev || fallbackParsed[0]);
     } finally {
       setLoadingHospitals(false);
     }
