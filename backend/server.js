@@ -83,7 +83,7 @@ app.use("/api/ehr", ehrRoutes);
 app.use("/api/payments", paymentRoutes);
 
 // 6. Start Server FIRST so Render detects the open port immediately
-const PORT = process.env.PORT || 5000;
+const PORT = process.env.PORT || 5001;
 httpServer.listen(PORT, "0.0.0.0", () => {
   console.log(`🚀 Server & Real-Time Socket Engine running on port ${PORT}`);
 });
