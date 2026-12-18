@@ -62,14 +62,16 @@ app.use((req, res, next) => {
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-// 4. Health check endpoints (respond immediately so Render sees the server is alive)
-app.get("/", (req, res) => {
-  res.status(200).json({ status: "TrueCare API & WebSocket Server Active" });
-});
+// 4. MongoDB Database Connection (Supports Railway MONGO_URL and local MONGO_URI)
+const MONGO_URI =
+  process.env.MONGO_URI ||
+  process.env.MONGO_URL ||
+  "mongodb://127.0.0.1:27017/truecare";
 
-app.get("/health", (req, res) => {
-  res.status(200).json({ ok: true, uptime: process.uptime() });
-});
+mongoose
+  .connect(MONGO_URI, { serverSelectionTimeoutMS: 10000 })
+  .then(() => console.log("✅ MongoDB Connected Successfully"))
+  .catch(err => console.error("❌ MongoDB Connection Error:", err.message));
 
 // 5. Application Endpoints
 app.use("/api/auth", authRoutes);
@@ -82,24 +84,17 @@ app.use("/api/dispatch", dispatchRoutes);
 app.use("/api/ehr", ehrRoutes);
 app.use("/api/payments", paymentRoutes);
 
-// 6. Start Server FIRST so Render detects the open port immediately
-const PORT = process.env.PORT || 5001;
+// Health check endpoints
+app.get("/", (req, res) => {
+  res.status(200).json({ status: "TrueCare API & WebSocket Server Active" });
+});
+
+app.get("/health", (req, res) => {
+  res.status(200).json({ ok: true });
+});
+
+// 6. Server Initialization
+const PORT = process.env.PORT || 5000;
 httpServer.listen(PORT, "0.0.0.0", () => {
   console.log(`🚀 Server & Real-Time Socket Engine running on port ${PORT}`);
 });
-
-httpServer.on("error", err => {
-  console.error("❌ Server Listen Error:", err);
-  process.exit(1);
-});
-
-// 7. Connect MongoDB in the background with a short timeout
-const MONGO_URI =
-  process.env.MONGO_URI ||
-  process.env.MONGO_URL ||
-  "mongodb://127.0.0.1:27017/truecare";
-
-mongoose
-  .connect(MONGO_URI, { serverSelectionTimeoutMS: 10000 })
-  .then(() => console.log("✅ MongoDB Connected Successfully"))
-  .catch(err => console.error("❌ MongoDB Connection Error:", err.message));
