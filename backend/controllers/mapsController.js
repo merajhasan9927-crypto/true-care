@@ -15,9 +15,10 @@ const calculateDistanceKm = (lat1, lon1, lat2, lon2) => {
   return R * c;
 };
 
-// Free OpenStreetMap Overpass API endpoints (primary + backup mirror)
+// Free OpenStreetMap Overpass API endpoints (primary + mirrors)
 const OVERPASS_ENDPOINTS = [
   "https://overpass-api.de/api/interpreter",
+  "https://overpass.kumi.systems/api/interpreter",
   "https://overpass.private.coffee/api/interpreter",
 ];
 
@@ -40,7 +41,10 @@ const fetchLiveHospitalsFromOSM = async (lat, lng, radiusMeters = 6000) => {
 
       const response = await fetch(endpoint, {
         method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+          "User-Agent": "TrueCare-Emergency-App/1.0",
+        },
         body: `data=${encodeURIComponent(query)}`,
         signal: controller.signal,
       });
