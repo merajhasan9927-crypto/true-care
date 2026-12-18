@@ -138,7 +138,9 @@ export default function AdminDashboard() {
   const fleet = useMemo(() => {
     const busyUnits = new Set(
       sosAlerts
-        .filter(a => a.ambulanceUnit && a.status !== "resolved")
+        .filter(
+          a => a.ambulanceUnit && !["resolved", "cancelled"].includes(a.status),
+        )
         .map(a => a.ambulanceUnit),
     );
     return FLEET_UNITS.map(unit => ({
@@ -146,6 +148,23 @@ export default function AdminDashboard() {
       status: busyUnits.has(unit.id) ? "En Route" : "Available",
     }));
   }, [sosAlerts]);
+
+  const getTakenUnitsForAlert = useCallback(
+    alertId => {
+      const taken = new Set();
+      sosAlerts.forEach(alert => {
+        if (
+          alert._id !== alertId &&
+          alert.ambulanceUnit &&
+          !["resolved", "cancelled"].includes(alert.status)
+        ) {
+          taken.add(alert.ambulanceUnit);
+        }
+      });
+      return taken;
+    },
+    [sosAlerts],
+  );
 
   const handleAppointmentStatus = async (appointmentId, nextStatus) => {
     setBusyApptId(appointmentId);
@@ -180,19 +199,25 @@ export default function AdminDashboard() {
     }
   };
 
-  const handleDeployUnit = async alertId => {
+  const handleDeployUnit = async (alertId, chosenUnit) => {
+    const takenUnits = getTakenUnitsForAlert(alertId);
+    if (takenUnits.has(chosenUnit)) {
+      setErrorMsg(
+        `${chosenUnit} is already assigned to another active SOS request.`,
+      );
+      return;
+    }
+
     setBusySosId(alertId);
     setFeedback("");
     setErrorMsg("");
-
-    const ambulanceUnit = unitDrafts[alertId] || "AMB-01";
 
     try {
       const headers = await getAuthHeaders();
       const res = await axios.patch(
         `${API_BASE}/dispatch/${alertId}/deploy`,
         {
-          ambulanceUnit,
+          ambulanceUnit: chosenUnit,
           eta: "10-12 mins",
           status: "en-route",
         },
@@ -203,7 +228,7 @@ export default function AdminDashboard() {
       if (updated) {
         setSosAlerts(prev => prev.map(a => (a._id === alertId ? updated : a)));
       }
-      setFeedback(`Ambulance ${ambulanceUnit} deployed and tracking live.`);
+      setFeedback(`Ambulance ${chosenUnit} deployed and tracking live.`);
     } catch (err) {
       setErrorMsg(
         err?.response?.data?.message || "Failed to deploy ambulance unit.",
@@ -294,7 +319,8 @@ export default function AdminDashboard() {
               Emergency SOS Dispatch Queue
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Live patient SOS requests. Assign an ambulance or resolve alerts.
+              Live patient SOS requests. Assign an available ambulance or
+              resolve alerts.
             </p>
           </div>
 
@@ -306,8 +332,19 @@ export default function AdminDashboard() {
             <div className="space-y-3 max-h-96 overflow-y-auto pr-1">
               {sosAlerts.map(alert => {
                 const isBusy = busySosId === alert._id;
+                const takenUnits = getTakenUnitsForAlert(alert._id);
+                const firstAvailable =
+                  FLEET_UNITS.find(u => !takenUnits.has(u.id))?.id || "";
                 const selectedUnit =
-                  unitDrafts[alert._id] || alert.ambulanceUnit || "AMB-01";
+                  unitDrafts[alert._id] &&
+                  !takenUnits.has(unitDrafts[alert._id])
+                    ? unitDrafts[alert._id]
+                    : alert.ambulanceUnit &&
+                        !takenUnits.has(alert.ambulanceUnit)
+                      ? alert.ambulanceUnit
+                      : firstAvailable;
+                const noUnitsFree = !selectedUnit;
+
                 return (
                   <div
                     key={alert._id}
@@ -346,25 +383,39 @@ export default function AdminDashboard() {
                     <div className="flex items-center gap-2">
                       <select
                         value={selectedUnit}
+                        disabled={noUnitsFree}
                         onChange={e =>
                           setUnitDrafts(prev => ({
                             ...prev,
                             [alert._id]: e.target.value,
                           }))
                         }
-                        className="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold"
+                        className="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold disabled:opacity-50"
                       >
-                        {fleet.map(u => (
-                          <option key={u.id} value={u.id}>
-                            {u.id}
-                          </option>
-                        ))}
+                        {noUnitsFree ? (
+                          <option value="">No units free</option>
+                        ) : (
+                          FLEET_UNITS.map(u => {
+                            const isTaken = takenUnits.has(u.id);
+                            return (
+                              <option
+                                key={u.id}
+                                value={u.id}
+                                disabled={isTaken}
+                              >
+                                {u.id} {isTaken ? "(Busy)" : ""}
+                              </option>
+                            );
+                          })
+                        )}
                       </select>
 
                       <button
                         type="button"
-                        disabled={isBusy}
-                        onClick={() => handleDeployUnit(alert._id)}
+                        disabled={isBusy || noUnitsFree}
+                        onClick={() =>
+                          handleDeployUnit(alert._id, selectedUnit)
+                        }
                         className="px-3 py-1.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
                       >
                         {isBusy ? "Saving..." : "Assign Unit"}

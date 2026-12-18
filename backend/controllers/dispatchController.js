@@ -1,6 +1,8 @@
 import EmergencyDispatch from "../models/EmergencyDispatch.js";
 import User from "../models/User.js";
 
+const ACTIVE_STATUSES = ["pending", "dispatched", "en-route"];
+
 // POST /api/dispatch/sos
 export const requestEmergencySOS = async (req, res) => {
   try {
@@ -57,7 +59,7 @@ export const requestEmergencySOS = async (req, res) => {
 export const getActiveDispatches = async (req, res) => {
   try {
     const activeDispatches = await EmergencyDispatch.find({
-      status: { $in: ["pending", "dispatched", "en-route"] },
+      status: { $in: ACTIVE_STATUSES },
     }).sort({ createdAt: -1 });
 
     res.status(200).json({ dispatches: activeDispatches });
@@ -73,7 +75,7 @@ export const getPatientActiveDispatch = async (req, res) => {
     const uid = req.user?.uid;
     const activeDispatch = await EmergencyDispatch.findOne({
       userId: uid,
-      status: { $in: ["pending", "dispatched", "en-route"] },
+      status: { $in: ACTIVE_STATUSES },
     }).sort({ createdAt: -1 });
 
     res.status(200).json({ dispatch: activeDispatch || null });
@@ -94,7 +96,27 @@ export const deployAmbulance = async (req, res) => {
       return res.status(404).json({ message: "Emergency record not found." });
     }
 
-    if (ambulanceUnit) dispatch.ambulanceUnit = ambulanceUnit;
+    const unitToAssign = String(
+      ambulanceUnit || dispatch.ambulanceUnit || "",
+    ).trim();
+    if (!unitToAssign) {
+      return res.status(400).json({ message: "Ambulance unit is required." });
+    }
+
+    // Prevent assigning an already-active ambulance unit to another SOS
+    const unitInUse = await EmergencyDispatch.findOne({
+      _id: { $ne: dispatch._id },
+      ambulanceUnit: unitToAssign,
+      status: { $in: ACTIVE_STATUSES },
+    });
+
+    if (unitInUse) {
+      return res.status(409).json({
+        message: `${unitToAssign} is already assigned to another active SOS request.`,
+      });
+    }
+
+    dispatch.ambulanceUnit = unitToAssign;
     if (driverContact) dispatch.driverContact = driverContact;
     if (eta) dispatch.eta = eta;
     dispatch.status = status || "en-route";
@@ -125,7 +147,10 @@ export const resolveDispatch = async (req, res) => {
 
     const dispatch = await EmergencyDispatch.findByIdAndUpdate(
       id,
-      { status: status || "resolved" },
+      {
+        status: status || "resolved",
+        ambulanceUnit: "",
+      },
       { new: true },
     );
 
