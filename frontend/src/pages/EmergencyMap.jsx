@@ -27,7 +27,7 @@ function getFacilityBadge(tags = {}) {
 }
 
 export default function EmergencyMap() {
-  const { currentUser } = useAuth();
+  const { currentUser, dbUser } = useAuth();
   const [userLoc, setUserLoc] = useState(DEFAULT_LOCATION);
   const [locStatus, setLocStatus] = useState("Detecting your location...");
   const [liveErBeds, setLiveErBeds] = useState(0);
@@ -35,7 +35,13 @@ export default function EmergencyMap() {
   const [selectedHospital, setSelectedHospital] = useState(null);
   const [loadingHospitals, setLoadingHospitals] = useState(true);
   const [dispatching, setDispatching] = useState(false);
+  const [activeSos, setActiveSos] = useState(null);
   const [dispatchMsg, setDispatchMsg] = useState("");
+  const [dispatchError, setDispatchError] = useState("");
+
+  const sosStorageKey = currentUser?.uid
+    ? `truecare_active_sos_${currentUser.uid}`
+    : "truecare_active_sos_guest";
 
   const fetchLiveErStatus = useCallback(async () => {
     try {
@@ -52,6 +58,47 @@ export default function EmergencyMap() {
       // Keep current liveErBeds count if endpoint is not exposed publicly
     }
   }, []);
+
+  // Restore active SOS from backend (or localStorage fallback) on reload
+  useEffect(() => {
+    let isMounted = true;
+
+    const loadActiveSos = async () => {
+      try {
+        const cached = localStorage.getItem(sosStorageKey);
+        if (cached && isMounted) {
+          setActiveSos(JSON.parse(cached));
+        }
+      } catch {
+        // Ignore invalid JSON
+      }
+
+      if (!currentUser) return;
+      try {
+        const token = await currentUser.getIdToken();
+        const res = await axios.get(`${API_BASE}/dispatch/my-active`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const serverDispatch = res.data?.dispatch || null;
+        if (isMounted) {
+          if (serverDispatch) {
+            setActiveSos(serverDispatch);
+            localStorage.setItem(sosStorageKey, JSON.stringify(serverDispatch));
+          } else {
+            setActiveSos(null);
+            localStorage.removeItem(sosStorageKey);
+          }
+        }
+      } catch {
+        // Keep cached SOS if endpoint is unreachable
+      }
+    };
+
+    loadActiveSos();
+    return () => {
+      isMounted = false;
+    };
+  }, [currentUser, sosStorageKey]);
 
   const fetchNearbyHospitals = useCallback(async (lat, lng) => {
     setLoadingHospitals(true);
@@ -200,30 +247,57 @@ export default function EmergencyMap() {
     if (!selectedHospital) return;
     setDispatching(true);
     setDispatchMsg("");
+    setDispatchError("");
+
+    const payload = {
+      patientName:
+        dbUser?.name ||
+        currentUser?.displayName ||
+        currentUser?.email?.split("@")[0] ||
+        "Patient",
+      email: currentUser?.email || "",
+      hospitalName: selectedHospital.name,
+      hospital: selectedHospital.name,
+      distanceKm: selectedHospital.distanceKm,
+      eta: `~${selectedHospital.etaMins} mins`,
+      emergencyNote: `SOS requested for ${selectedHospital.name}`,
+      location: userLoc,
+      status: "ACTIVE",
+    };
 
     try {
       const headers = currentUser
         ? { Authorization: `Bearer ${await currentUser.getIdToken()}` }
         : {};
-      await axios.post(
-        `${API_BASE}/dispatch`,
-        {
-          hospitalName: selectedHospital.name,
-          distanceKm: selectedHospital.distanceKm,
-          location: userLoc,
-        },
-        { headers },
-      );
+      const res = await axios.post(`${API_BASE}/dispatch`, payload, {
+        headers,
+      });
+
+      const saved = res.data?.dispatch || {
+        ...payload,
+        _id: `sos-${Date.now()}`,
+      };
+      setActiveSos(saved);
+      localStorage.setItem(sosStorageKey, JSON.stringify(saved));
       setDispatchMsg(
         `Free Emergency Dispatch requested for ${selectedHospital.name} (ETA ~${selectedHospital.etaMins} mins).`,
       );
-    } catch {
-      setDispatchMsg(
-        `Emergency SOS logged for ${selectedHospital.name} (~${selectedHospital.etaMins} mins). If urgent, call ${selectedHospital.phone} or 999 immediately.`,
-      );
+    } catch (err) {
+      const errText =
+        err?.response?.data?.message ||
+        "Could not reach dispatch server. Please check backend POST /api/dispatch or call 999 immediately.";
+      setDispatchError(errText);
+      console.error("SOS Dispatch failed:", err?.response?.data || err.message);
     } finally {
       setDispatching(false);
     }
+  };
+
+  const handleClearSos = () => {
+    setActiveSos(null);
+    setDispatchMsg("");
+    setDispatchError("");
+    localStorage.removeItem(sosStorageKey);
   };
 
   const bboxPad = 0.04;
@@ -267,7 +341,30 @@ export default function EmergencyMap() {
         </button>
       </div>
 
-      {dispatchMsg && (
+      {dispatchError && (
+        <div className="mb-6 p-4 rounded-2xl bg-red-50 border border-red-200 text-red-700 text-xs font-bold">
+          {dispatchError}
+        </div>
+      )}
+
+      {activeSos && (
+        <div className="mb-6 p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-bold flex items-center justify-between gap-4">
+          <span>
+            Active SOS: {activeSos.hospitalName || activeSos.hospital} (
+            {activeSos.eta || "Dispatched"}) • Status:{" "}
+            {activeSos.status || "ACTIVE"}
+          </span>
+          <button
+            type="button"
+            onClick={handleClearSos}
+            className="px-3 py-1 rounded-lg bg-white border border-emerald-300 text-emerald-800 hover:bg-emerald-100 text-[11px] font-bold cursor-pointer shrink-0"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {!activeSos && dispatchMsg && (
         <div className="mb-6 p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-bold">
           {dispatchMsg}
         </div>
