@@ -35,9 +35,32 @@ const userSchema = new mongoose.Schema(
       sparse: true,
       index: true,
     },
+    phone: {
+      type: String,
+      default: "",
+      trim: true,
+    },
+    bloodGroup: {
+      type: String,
+      default: "Unknown",
+      trim: true,
+    },
+    allergies: {
+      type: [String],
+      default: [],
+    },
+    chronicConditions: {
+      type: [String],
+      default: [],
+    },
+    emergencyContact: {
+      name: { type: String, default: "", trim: true },
+      relation: { type: String, default: "", trim: true },
+      phone: { type: String, default: "", trim: true },
+    },
   },
   { timestamps: true },
 );
 
-const User = mongoose.model("User", userSchema);
+const User = mongoose.models.User || mongoose.model("User", userSchema);
 export default User;
