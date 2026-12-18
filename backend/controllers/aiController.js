@@ -261,17 +261,15 @@ Return JSON with this exact structure:
 export const getDiagnosisHistory = async (req, res) => {
   try {
     const userId = req.user?.uid || req.user?.id || req.user?._id;
-    let history = [];
 
-    if (userId) {
-      history = await Diagnosis.find({ userId })
-        .sort({ createdAt: -1 })
-        .limit(20);
+    if (!userId) {
+      return res.status(401).json({ error: "Unauthorized", history: [] });
     }
 
-    if (history.length === 0) {
-      history = await Diagnosis.find({}).sort({ createdAt: -1 }).limit(20);
-    }
+    // Strictly return only records belonging to the authenticated user
+    const history = await Diagnosis.find({ userId })
+      .sort({ createdAt: -1 })
+      .limit(20);
 
     return res.status(200).json({ history });
   } catch (error) {

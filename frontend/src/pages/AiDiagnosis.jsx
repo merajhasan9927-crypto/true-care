@@ -27,14 +27,29 @@ export default function AiDiagnosis() {
   const [history, setHistory] = useState([]);
   const [historyLoading, setHistoryLoading] = useState(true);
 
+  // User-scoped localStorage key so different accounts never share cached diagnoses
+  const storageKey = currentUser?.uid
+    ? `tc_diagnosis_history_${currentUser.uid}`
+    : null;
+
   const fetchHistory = async () => {
-    const storageKey = "tc_diagnosis_history";
+    // Clear old shared key if present so it never bleeds into user accounts
+    localStorage.removeItem("tc_diagnosis_history");
+
+    if (!currentUser || !storageKey) {
+      setHistory([]);
+      setHistoryLoading(false);
+      return;
+    }
+
     const savedLocal = JSON.parse(localStorage.getItem(storageKey) || "[]");
     if (savedLocal.length > 0) {
       setHistory(savedLocal);
+    } else {
+      setHistory([]);
+      setHistoryLoading(true);
     }
-    if (!currentUser) return;
-    if (savedLocal.length === 0) setHistoryLoading(true);
+
     try {
       const token = await currentUser.getIdToken();
       const res = await axios.get(
@@ -72,19 +87,10 @@ export default function AiDiagnosis() {
           : [],
         createdAt: r?.createdAt || new Date().toISOString(),
       }));
-      const currentLocal = JSON.parse(localStorage.getItem(storageKey) || "[]");
-      const combined = [...currentLocal, ...cleanServer];
-      const unique = combined.filter(
-        (item, index, arr) =>
-          arr.findIndex(
-            t =>
-              t._id === item._id ||
-              (t.aiAnalysis === item.aiAnalysis &&
-                t.createdAt === item.createdAt),
-          ) === index,
-      );
-      localStorage.setItem(storageKey, JSON.stringify(unique));
-      setHistory(unique);
+
+      // Trust server as source of truth for this user
+      localStorage.setItem(storageKey, JSON.stringify(cleanServer));
+      setHistory(cleanServer);
     } catch (err) {
       console.error("Failed to load diagnosis history:", err);
     } finally {
@@ -93,8 +99,9 @@ export default function AiDiagnosis() {
   };
 
   useEffect(() => {
+    setResult(null);
     fetchHistory();
-  }, [currentUser]);
+  }, [currentUser?.uid]);
 
   const handleAddSymptom = e => {
     e.preventDefault();
@@ -110,7 +117,7 @@ export default function AiDiagnosis() {
   };
 
   const handleAnalyze = async () => {
-    if (symptomsList.length === 0) return;
+    if (symptomsList.length === 0 || !currentUser || !storageKey) return;
     setLoading(true);
     setResult(null);
 
@@ -154,10 +161,11 @@ export default function AiDiagnosis() {
         guidanceItems,
         createdAt: raw.createdAt || new Date().toISOString(),
       };
-      const storageKey = "tc_diagnosis_history";
+
       const existing = JSON.parse(localStorage.getItem(storageKey) || "[]");
       const updated = [newRec, ...existing];
       localStorage.setItem(storageKey, JSON.stringify(updated));
+
       setResult({
         ...raw,
         diagnosis: raw,
@@ -327,7 +335,7 @@ export default function AiDiagnosis() {
                 <div className="flex flex-col sm:flex-row gap-3">
                   {result.recommendedAction === "emergency" && (
                     <Link
-                      to="/emergency-map"
+                      to="/emergency"
                       className="flex-1 text-center bg-red-600 hover:bg-red-700 text-white font-bold py-2.5 px-4 rounded-xl text-xs transition"
                     >
                       Locate Nearest Emergency ER &rarr;
