@@ -94,7 +94,6 @@ export default function EmergencyMap() {
   const [hospitals, setHospitals] = useState([]);
   const [selectedHospital, setSelectedHospital] = useState(null);
   const [loadingHospitals, setLoadingHospitals] = useState(true);
-  const [usingFallback, setUsingFallback] = useState(false);
   const [dispatching, setDispatching] = useState(false);
   const [resolving, setResolving] = useState(false);
   const [activeSos, setActiveSos] = useState(null);
@@ -155,10 +154,10 @@ export default function EmergencyMap() {
   // falling back to Dhaka City College area hospitals if unreachable
   const fetchNearbyHospitals = useCallback(async (lat, lng) => {
     setLoadingHospitals(true);
-    setUsingFallback(false);
     try {
       const res = await axios.get(`${API_BASE}/maps/nearby`, {
-        params: { lat, lng },
+        params: { lat, lng, _t: Date.now() },
+        headers: { "Cache-Control": "no-cache" },
         timeout: 45000,
       });
 
@@ -200,7 +199,6 @@ export default function EmergencyMap() {
         (a, b) => parseFloat(a.distanceText) - parseFloat(b.distanceText),
       );
 
-      setUsingFallback(true);
       setHospitals(fallbackParsed);
       setSelectedHospital(fallbackParsed[0]);
     } finally {
