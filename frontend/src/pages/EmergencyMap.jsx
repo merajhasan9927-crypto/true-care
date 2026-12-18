@@ -332,30 +332,54 @@ export default function EmergencyMap() {
         </div>
       )}
 
-      {activeSos && (
-        <div className="mb-6 p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-bold flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <p className="uppercase tracking-wider text-[10px] text-emerald-700 font-black">
-              Active SOS • {String(activeSos.status || "pending").toUpperCase()}
-              {activeSos.ambulanceUnit
-                ? ` • Unit: ${activeSos.ambulanceUnit}`
-                : ""}
-            </p>
-            <p className="mt-0.5">{activeSos.emergencyNote}</p>
-            <p className="text-[11px] font-semibold text-emerald-700 mt-0.5">
-              ETA: {activeSos.eta || "Awaiting hospital dispatch..."}
-            </p>
-          </div>
-          <button
-            type="button"
-            disabled={resolving}
-            onClick={handleCancelSos}
-            className="px-3 py-1.5 rounded-lg bg-white border border-emerald-300 text-emerald-800 hover:bg-emerald-100 text-[11px] font-bold cursor-pointer shrink-0 disabled:opacity-50"
-          >
-            {resolving ? "Cancelling..." : "Cancel SOS"}
-          </button>
-        </div>
-      )}
+      {activeSos &&
+        (() => {
+          const isOnTheWay =
+            Boolean(activeSos.ambulanceUnit) ||
+            String(activeSos.status || "").toLowerCase() === "en-route";
+
+          return (
+            <div
+              className={`mb-6 p-4 rounded-2xl border text-xs font-bold flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                isOnTheWay
+                  ? "bg-blue-50 border-blue-200 text-blue-950"
+                  : "bg-emerald-50 border-emerald-200 text-emerald-900"
+              }`}
+            >
+              <div>
+                <p
+                  className={`uppercase tracking-wider text-[10px] font-black ${
+                    isOnTheWay ? "text-blue-700" : "text-emerald-700"
+                  }`}
+                >
+                  {isOnTheWay
+                    ? `Ambulance is on the way • Unit ${activeSos.ambulanceUnit || "Dispatched"}`
+                    : `Active SOS • ${String(activeSos.status || "pending").toUpperCase()}`}
+                </p>
+                <p className="mt-0.5">{activeSos.emergencyNote}</p>
+                <p
+                  className={`text-[11px] font-semibold mt-0.5 ${
+                    isOnTheWay ? "text-blue-800" : "text-emerald-700"
+                  }`}
+                >
+                  ETA: {activeSos.eta || "Awaiting hospital dispatch..."}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={resolving}
+                onClick={handleCancelSos}
+                className={`px-3 py-1.5 rounded-lg bg-white border text-[11px] font-bold cursor-pointer shrink-0 disabled:opacity-50 ${
+                  isOnTheWay
+                    ? "border-blue-300 text-blue-800 hover:bg-blue-100"
+                    : "border-emerald-300 text-emerald-800 hover:bg-emerald-100"
+                }`}
+              >
+                {resolving ? "Cancelling..." : "Cancel SOS"}
+              </button>
+            </div>
+          );
+        })()}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 bg-white rounded-3xl border border-slate-200 overflow-hidden shadow-sm min-h-[380px]">
