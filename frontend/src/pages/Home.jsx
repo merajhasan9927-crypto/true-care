@@ -2,17 +2,10 @@ import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 
 export default function Home() {
-  const { currentUser, userRole, role, profile } = useAuth();
+  const { currentUser, dbUser } = useAuth();
 
-  // Safely read role regardless of how AuthContext exposes it
-  const activeRole = String(
-    userRole ||
-      role ||
-      profile?.role ||
-      currentUser?.role ||
-      localStorage.getItem("role") ||
-      "patient",
-  ).toLowerCase();
+  // Matches AuthContext.jsx & Navbar.jsx
+  const activeRole = String(dbUser?.role || "patient").toLowerCase();
 
   const dashboardLabel =
     activeRole === "doctor"

@@ -56,11 +56,10 @@ export default function Navbar() {
                 </Link>
               )}
 
-              {(role === "patient" || role === "admin") && (
-                <Link to="/emergency" className={navLinkClass("/emergency")}>
-                  Emergency ER
-                </Link>
-              )}
+              {/* Visible to all authenticated roles (patient, doctor, admin) */}
+              <Link to="/emergency" className={navLinkClass("/emergency")}>
+                Emergency ER
+              </Link>
 
               {role === "patient" && (
                 <Link
