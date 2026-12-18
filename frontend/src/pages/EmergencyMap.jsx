@@ -157,7 +157,6 @@ export default function EmergencyMap() {
     try {
       const res = await axios.get(`${API_BASE}/maps/nearby`, {
         params: { lat, lng, _t: Date.now() },
-        headers: { "Cache-Control": "no-cache" },
         timeout: 45000,
       });
 
