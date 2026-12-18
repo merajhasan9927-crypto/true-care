@@ -399,11 +399,6 @@ export default function EmergencyMap() {
           <div className="flex items-center justify-between">
             <h2 className="text-xs font-black uppercase tracking-wider text-slate-500">
               Nearby Hospitals ({hospitals.length})
-              {usingFallback && (
-                <span className="ml-1.5 text-[10px] font-semibold normal-case text-amber-700">
-                  (Offline list)
-                </span>
-              )}
             </h2>
             <button
               type="button"
