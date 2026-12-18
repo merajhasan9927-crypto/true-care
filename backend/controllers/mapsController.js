@@ -22,6 +22,10 @@ const OVERPASS_ENDPOINTS = [
   "https://overpass.private.coffee/api/interpreter",
 ];
 
+// In-memory cache: key -> { hospitals, timestamp }
+const CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutes
+const hospitalCache = new Map();
+
 // Fetch real hospitals around (lat, lng) within radiusMeters
 const fetchLiveHospitalsFromOSM = async (lat, lng, radiusMeters = 6000) => {
   const query = `
@@ -103,21 +107,43 @@ const fetchLiveHospitalsFromOSM = async (lat, lng, radiusMeters = 6000) => {
 // GET /api/maps/nearby?lat=...&lng=...&radius=...
 export const getNearbyHospitals = async (req, res) => {
   try {
-    const userLat = parseFloat(req.query.lat) || 23.8103;
-    const userLng = parseFloat(req.query.lng) || 90.4125;
+    const userLat = parseFloat(req.query.lat) || 23.7393;
+    const userLng = parseFloat(req.query.lng) || 90.3827;
     const radiusMeters = Math.min(
       Math.max(parseInt(req.query.radius, 10) || 6000, 1000),
       20000,
     );
 
-    // 1. Fetch live hospitals from OpenStreetMap Overpass API
-    let rawHospitals = await fetchLiveHospitalsFromOSM(
-      userLat,
-      userLng,
-      radiusMeters,
-    );
+    // Round coordinates slightly (~1 km grid) so nearby requests share the cache
+    const cacheKey = `${userLat.toFixed(2)}_${userLng.toFixed(2)}_${radiusMeters}`;
+    const cached = hospitalCache.get(cacheKey);
+    const isFresh = cached && Date.now() - cached.timestamp < CACHE_TTL_MS;
 
-    // 2. Fallback to MongoDB only if Overpass returns nothing or is unreachable
+    let rawHospitals = [];
+
+    // 1. Serve fresh cache instantly if available
+    if (isFresh) {
+      rawHospitals = cached.hospitals;
+    } else {
+      // 2. Otherwise fetch live hospitals from OpenStreetMap Overpass API
+      rawHospitals = await fetchLiveHospitalsFromOSM(
+        userLat,
+        userLng,
+        radiusMeters,
+      );
+
+      if (rawHospitals.length > 0) {
+        hospitalCache.set(cacheKey, {
+          hospitals: rawHospitals,
+          timestamp: Date.now(),
+        });
+      } else if (cached?.hospitals?.length > 0) {
+        // 3. If Overpass is busy, reuse last known cached hospitals instead of empty []
+        rawHospitals = cached.hospitals;
+      }
+    }
+
+    // 4. Fallback to MongoDB only if both Overpass and cache are empty
     if (rawHospitals.length === 0) {
       const dbHospitals = await Hospital.find({});
       rawHospitals = dbHospitals.map(h => ({
@@ -132,7 +158,7 @@ export const getNearbyHospitals = async (req, res) => {
       }));
     }
 
-    // 3. Calculate distance and estimated travel time dynamically
+    // 5. Calculate distance and estimated travel time dynamically
     const formatted = rawHospitals.map(h => {
       const dist = calculateDistanceKm(userLat, userLng, h.lat, h.lng);
       const roundedDist = dist.toFixed(1);
@@ -152,7 +178,7 @@ export const getNearbyHospitals = async (req, res) => {
       };
     });
 
-    // 4. Sort nearest-first and cap at 20 results for a clean UI
+    // 6. Sort nearest-first and cap at 20 results for a clean UI
     formatted.sort((a, b) => parseFloat(a.distance) - parseFloat(b.distance));
 
     res.status(200).json({ hospitals: formatted.slice(0, 20) });
