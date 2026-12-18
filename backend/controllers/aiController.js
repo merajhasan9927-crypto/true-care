@@ -79,6 +79,7 @@ function evaluateEmergencyFlags(normalizedText) {
 function isMildHomeCare(normalizedText) {
   const mildTerms = [
     "cold",
+    "fever",
     "mild fever",
     "runny nose",
     "sneezing",
@@ -86,7 +87,12 @@ function isMildHomeCare(normalizedText) {
     "cough",
     "fatigue",
     "tired",
+    "headache",
     "mild headache",
+    "body ache",
+    "mild pain",
+    "gas",
+    "acidity",
   ];
   return mildTerms.some(term => normalizedText.includes(term));
 }
@@ -136,7 +142,7 @@ Medical History: ${medicalHistory || "None reported"}
 Triage Rules:
 - Return "emergency" for chest pain, chest pain with left arm/jaw pain, breathing difficulty, stroke signs, severe bleeding, unconsciousness, or severe acute headache.
 - Return "consult-doctor" for persistent, moderate, or unclear symptoms that need a doctor's evaluation.
-- Return "home-care" only for mild, uncomplicated symptoms (e.g., mild cold, light cough, mild fatigue).
+- Return "home-care" only for mild, uncomplicated symptoms (e.g., mild cold, light fever, light cough, mild fatigue, mild headache, gas/acidity).
 
 Return JSON with this exact structure:
 {
@@ -211,7 +217,7 @@ Return JSON with this exact structure:
       recommendedAction === "emergency"
         ? "Immediate Steps Before Reaching the Hospital"
         : recommendedAction === "home-care"
-          ? "General OTC & Home Care Options"
+          ? "General OTC & Home Treatment Options"
           : "While Waiting for Your Doctor Visit";
 
     const guidanceItems =
