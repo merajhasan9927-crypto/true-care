@@ -22,24 +22,6 @@ function normalizeAppointment(item, idx = 0) {
   };
 }
 
-function normalizeSosAlert(item, idx = 0) {
-  return {
-    _id: String(item?._id || item?.id || `sos-${idx}`),
-    patientName:
-      item?.patientName ||
-      item?.userName ||
-      item?.email?.split("@")[0] ||
-      "Patient",
-    email: item?.email || item?.userEmail || "",
-    hospital: item?.hospital || item?.hospitalName || "Nearest Emergency ER",
-    eta: item?.eta || "10-15 mins",
-    note: item?.emergencyNote || item?.note || "Emergency SOS requested",
-    ambulanceUnit: item?.ambulanceUnit || item?.unit || "",
-    status: String(item?.status || "ACTIVE").toUpperCase(),
-    createdAt: item?.createdAt || "",
-  };
-}
-
 function getStatusBadgeClass(status) {
   const s = String(status || "PENDING").toUpperCase();
   if (s === "CONFIRMED" || s === "APPROVED" || s === "SCHEDULED") {
@@ -57,7 +39,7 @@ function getStatusBadgeClass(status) {
 const INITIAL_FLEET = [
   { id: "AMB-01", zone: "Dhaka Central / ER-A", status: "Available" },
   { id: "AMB-02", zone: "Shyampur / South Sector", status: "Available" },
-  { id: "AMB-03", zone: "Trauma & ICU Transfer", status: "En Route" },
+  { id: "AMB-03", zone: "Trauma & ICU Transfer", status: "Available" },
 ];
 
 export default function AdminDashboard() {
@@ -67,7 +49,6 @@ export default function AdminDashboard() {
   const [sosAlerts, setSosAlerts] = useState([]);
   const [fleet, setFleet] = useState(INITIAL_FLEET);
   const [unitDrafts, setUnitDrafts] = useState({});
-  const [liveErBeds, setLiveErBeds] = useState(0);
 
   const [loading, setLoading] = useState(true);
   const [busyApptId, setBusyApptId] = useState("");
@@ -90,13 +71,10 @@ export default function AdminDashboard() {
     try {
       const headers = await getAuthHeaders();
 
-      const [apptRes, erRes, dispatchRes, dispatchAllRes] =
-        await Promise.allSettled([
-          axios.get(`${API_BASE}/appointments`, { headers }),
-          axios.get(`${API_BASE}/er/status`, { headers }),
-          axios.get(`${API_BASE}/dispatch`, { headers }),
-          axios.get(`${API_BASE}/dispatch/all`, { headers }),
-        ]);
+      const [apptRes, dispatchRes] = await Promise.allSettled([
+        axios.get(`${API_BASE}/appointments`, { headers }),
+        axios.get(`${API_BASE}/dispatch/active`, { headers }),
+      ]);
 
       if (apptRes.status === "fulfilled") {
         const rawList = Array.isArray(apptRes.value.data)
@@ -109,33 +87,9 @@ export default function AdminDashboard() {
         );
       }
 
-      if (erRes.status === "fulfilled") {
-        const d = erRes.value.data || {};
-        const beds = d.liveErBeds ?? d.availableBeds ?? d.erBeds ?? d.beds ?? 0;
-        if (typeof beds === "number") setLiveErBeds(beds);
-      }
-
-      const dispatchSource =
-        dispatchAllRes.status === "fulfilled"
-          ? dispatchAllRes.value.data
-          : dispatchRes.status === "fulfilled"
-            ? dispatchRes.value.data
-            : null;
-
-      if (dispatchSource) {
-        const rawAlerts = Array.isArray(dispatchSource)
-          ? dispatchSource
-          : Array.isArray(dispatchSource?.dispatches)
-            ? dispatchSource.dispatches
-            : Array.isArray(dispatchSource?.alerts)
-              ? dispatchSource.alerts
-              : Array.isArray(dispatchSource?.history)
-                ? dispatchSource.history
-                : [];
-        const normalized = rawAlerts
-          .map((item, idx) => normalizeSosAlert(item, idx))
-          .filter(a => a.status !== "RESOLVED" && a.status !== "COMPLETED");
-        setSosAlerts(normalized);
+      if (dispatchRes.status === "fulfilled") {
+        const list = dispatchRes.value.data?.dispatches || [];
+        setSosAlerts(Array.isArray(list) ? list : []);
       }
     } catch (err) {
       console.error("Admin load error:", err);
@@ -183,56 +137,71 @@ export default function AdminDashboard() {
     }
   };
 
-  const handleSosAction = async (alertId, nextStatus, assignedUnit = "") => {
+  const handleDeployUnit = async alertId => {
     setBusySosId(alertId);
     setFeedback("");
     setErrorMsg("");
 
-    const unitToUse = assignedUnit || unitDrafts[alertId] || "AMB-01";
+    const ambulanceUnit = unitDrafts[alertId] || "AMB-01";
+
+    try {
+      const headers = await getAuthHeaders();
+      const res = await axios.patch(
+        `${API_BASE}/dispatch/${alertId}/deploy`,
+        {
+          ambulanceUnit,
+          eta: "10-12 mins",
+          status: "en-route",
+        },
+        { headers },
+      );
+
+      const updated = res.data?.dispatch;
+      if (updated) {
+        setSosAlerts(prev => prev.map(a => (a._id === alertId ? updated : a)));
+      }
+      setFleet(prev =>
+        prev.map(u =>
+          u.id === ambulanceUnit ? { ...u, status: "En Route" } : u,
+        ),
+      );
+      setFeedback(`Ambulance ${ambulanceUnit} deployed and tracking live.`);
+    } catch (err) {
+      setErrorMsg(
+        err?.response?.data?.message || "Failed to deploy ambulance unit.",
+      );
+    } finally {
+      setBusySosId("");
+    }
+  };
+
+  const handleResolveSos = async (alertId, ambulanceUnit) => {
+    setBusySosId(alertId);
+    setFeedback("");
+    setErrorMsg("");
 
     try {
       const headers = await getAuthHeaders();
       await axios.patch(
-        `${API_BASE}/dispatch/${alertId}`,
-        { status: nextStatus, ambulanceUnit: unitToUse },
+        `${API_BASE}/dispatch/${alertId}/resolve`,
+        { status: "resolved" },
         { headers },
       );
-    } catch {
-      // Fallback if backend uses PUT or separate resolve route
-      try {
-        const headers = await getAuthHeaders();
-        await axios.put(
-          `${API_BASE}/dispatch/${alertId}`,
-          { status: nextStatus, ambulanceUnit: unitToUse },
-          { headers },
+
+      setSosAlerts(prev => prev.filter(a => a._id !== alertId));
+      if (ambulanceUnit) {
+        setFleet(prev =>
+          prev.map(u =>
+            u.id === ambulanceUnit ? { ...u, status: "Available" } : u,
+          ),
         );
-      } catch {
-        // Keep optimistic UI update so admin can still manage active alerts
       }
+      setFeedback("SOS alert marked as resolved.");
+    } catch (err) {
+      setErrorMsg(
+        err?.response?.data?.message || "Failed to resolve SOS alert.",
+      );
     } finally {
-      if (nextStatus === "RESOLVED") {
-        setSosAlerts(prev => prev.filter(a => a._id !== alertId));
-        setFleet(prev =>
-          prev.map(u =>
-            u.id === unitToUse ? { ...u, status: "Available" } : u,
-          ),
-        );
-        setFeedback(`SOS alert ${alertId} marked as resolved.`);
-      } else {
-        setSosAlerts(prev =>
-          prev.map(a =>
-            a._id === alertId
-              ? { ...a, status: nextStatus, ambulanceUnit: unitToUse }
-              : a,
-          ),
-        );
-        setFleet(prev =>
-          prev.map(u =>
-            u.id === unitToUse ? { ...u, status: "En Route" } : u,
-          ),
-        );
-        setFeedback(`Assigned ${unitToUse} to SOS alert.`);
-      }
       setBusySosId("");
     }
   };
@@ -263,8 +232,7 @@ export default function AdminDashboard() {
           </h1>
           <p className="text-sm text-slate-600 mt-0.5">
             Active SOS:{" "}
-            <strong className="text-red-600">{sosAlerts.length}</strong> • Live
-            ER Beds: <strong className="text-slate-900">{liveErBeds}</strong> •
+            <strong className="text-red-600">{sosAlerts.length}</strong> •
             Pending Consultations:{" "}
             <strong className="text-slate-900">
               {appointments.filter(a => a.status === "PENDING").length}
@@ -318,6 +286,8 @@ export default function AdminDashboard() {
             <div className="space-y-3 max-h-96 overflow-y-auto pr-1">
               {sosAlerts.map(alert => {
                 const isBusy = busySosId === alert._id;
+                const selectedUnit =
+                  unitDrafts[alert._id] || alert.ambulanceUnit || "AMB-01";
                 return (
                   <div
                     key={alert._id}
@@ -326,26 +296,36 @@ export default function AdminDashboard() {
                     <div className="flex items-start justify-between gap-2">
                       <div>
                         <p className="font-bold text-sm text-slate-900">
-                          {alert.patientName}
+                          {alert.patientName || "Emergency Patient"}
                         </p>
-                        <p className="text-xs text-slate-600">
-                          {alert.hospital} • ETA: {alert.eta}
+                        <p className="text-[11px] text-slate-600">
+                          Blood:{" "}
+                          <strong>{alert.bloodGroup || "Unknown"}</strong> •
+                          Tel: {alert.patientPhone || "N/A"}
                         </p>
+                        {Array.isArray(alert.allergies) &&
+                          alert.allergies.length > 0 && (
+                            <p className="text-[11px] text-red-700 font-semibold">
+                              Allergies: {alert.allergies.join(", ")}
+                            </p>
+                          )}
                       </div>
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase bg-red-100 text-red-700 border border-red-200">
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase bg-red-100 text-red-700 border border-red-200 shrink-0">
                         {alert.ambulanceUnit || alert.status}
                       </span>
                     </div>
 
-                    <p className="text-xs text-slate-600">{alert.note}</p>
+                    <p className="text-xs text-slate-700">
+                      {alert.emergencyNote}
+                    </p>
+                    <p className="text-[11px] text-slate-500">
+                      GPS: {Number(alert.lat).toFixed(4)},{" "}
+                      {Number(alert.lng).toFixed(4)} • ETA: {alert.eta}
+                    </p>
 
                     <div className="flex items-center gap-2">
                       <select
-                        value={
-                          unitDrafts[alert._id] ||
-                          alert.ambulanceUnit ||
-                          "AMB-01"
-                        }
+                        value={selectedUnit}
                         onChange={e =>
                           setUnitDrafts(prev => ({
                             ...prev,
@@ -364,15 +344,7 @@ export default function AdminDashboard() {
                       <button
                         type="button"
                         disabled={isBusy}
-                        onClick={() =>
-                          handleSosAction(
-                            alert._id,
-                            "DISPATCHED",
-                            unitDrafts[alert._id] ||
-                              alert.ambulanceUnit ||
-                              "AMB-01",
-                          )
-                        }
+                        onClick={() => handleDeployUnit(alert._id)}
                         className="px-3 py-1.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
                       >
                         {isBusy ? "Saving..." : "Assign Unit"}
@@ -381,7 +353,9 @@ export default function AdminDashboard() {
                       <button
                         type="button"
                         disabled={isBusy}
-                        onClick={() => handleSosAction(alert._id, "RESOLVED")}
+                        onClick={() =>
+                          handleResolveSos(alert._id, alert.ambulanceUnit)
+                        }
                         className="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-bold cursor-pointer disabled:opacity-50"
                       >
                         Resolve

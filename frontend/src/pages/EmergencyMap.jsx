@@ -27,56 +27,37 @@ function getFacilityBadge(tags = {}) {
 }
 
 export default function EmergencyMap() {
-  const { currentUser, dbUser } = useAuth();
+  const { currentUser } = useAuth();
   const [userLoc, setUserLoc] = useState(DEFAULT_LOCATION);
   const [locStatus, setLocStatus] = useState("Detecting your location...");
   const [hospitals, setHospitals] = useState([]);
   const [selectedHospital, setSelectedHospital] = useState(null);
   const [loadingHospitals, setLoadingHospitals] = useState(true);
   const [dispatching, setDispatching] = useState(false);
+  const [resolving, setResolving] = useState(false);
   const [activeSos, setActiveSos] = useState(null);
-  const [dispatchMsg, setDispatchMsg] = useState("");
   const [dispatchError, setDispatchError] = useState("");
 
-  const sosStorageKey = currentUser?.uid
-    ? `truecare_active_sos_${currentUser.uid}`
-    : "truecare_active_sos_guest";
+  // Load active SOS from MongoDB on mount
+  const loadActiveSos = useCallback(async () => {
+    if (!currentUser) return;
+    try {
+      const token = await currentUser.getIdToken();
+      const res = await axios.get(`${API_BASE}/dispatch/my-active`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      setActiveSos(res.data?.dispatch || null);
+    } catch (err) {
+      console.error(
+        "Failed to fetch active SOS:",
+        err?.response?.data || err.message,
+      );
+    }
+  }, [currentUser]);
 
-  // Restore active SOS from backend (or localStorage fallback) on reload
   useEffect(() => {
-    let isMounted = true;
-
-    const loadActiveSos = async () => {
-      try {
-        const cached = localStorage.getItem(sosStorageKey);
-        if (cached && isMounted) {
-          setActiveSos(JSON.parse(cached));
-        }
-      } catch {
-        // Ignore invalid JSON
-      }
-
-      if (!currentUser) return;
-      try {
-        const token = await currentUser.getIdToken();
-        const res = await axios.get(`${API_BASE}/dispatch/my-active`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        const serverDispatch = res.data?.dispatch || null;
-        if (isMounted && serverDispatch) {
-          setActiveSos(serverDispatch);
-          localStorage.setItem(sosStorageKey, JSON.stringify(serverDispatch));
-        }
-      } catch {
-        // Keep cached SOS if backend dispatch route is not available
-      }
-    };
-
     loadActiveSos();
-    return () => {
-      isMounted = false;
-    };
-  }, [currentUser, sosStorageKey]);
+  }, [loadActiveSos]);
 
   const fetchNearbyHospitals = useCallback(async (lat, lng) => {
     setLoadingHospitals(true);
@@ -218,54 +199,29 @@ export default function EmergencyMap() {
   }, [fetchNearbyHospitals]);
 
   const handleRequestAmbulance = async () => {
-    if (!selectedHospital) return;
+    if (!selectedHospital || !currentUser) return;
     setDispatching(true);
-    setDispatchMsg("");
     setDispatchError("");
 
-    const payload = {
-      patientName:
-        dbUser?.name ||
-        currentUser?.displayName ||
-        currentUser?.email?.split("@")[0] ||
-        "Patient",
-      email: currentUser?.email || "",
-      hospitalName: selectedHospital.name,
-      hospital: selectedHospital.name,
-      distanceKm: selectedHospital.distanceKm,
-      eta: `~${selectedHospital.etaMins} mins`,
-      emergencyNote: `SOS requested for ${selectedHospital.name}`,
-      location: userLoc,
-      status: "ACTIVE",
-    };
-
     try {
-      const headers = currentUser
-        ? { Authorization: `Bearer ${await currentUser.getIdToken()}` }
-        : {};
-      const res = await axios.post(`${API_BASE}/dispatch`, payload, {
-        headers,
-      });
-
-      const saved = res.data?.dispatch || {
-        ...payload,
-        _id: `sos-${Date.now()}`,
-      };
-      setActiveSos(saved);
-      localStorage.setItem(sosStorageKey, JSON.stringify(saved));
-      setDispatchMsg(
-        `Free Emergency Dispatch requested for ${selectedHospital.name} (ETA ~${selectedHospital.etaMins} mins).`,
+      const token = await currentUser.getIdToken();
+      const res = await axios.post(
+        `${API_BASE}/dispatch/sos`,
+        {
+          lat: userLoc.lat,
+          lng: userLoc.lng,
+          emergencyNote: `SOS requested for ${selectedHospital.name} (${selectedHospital.distanceKm} km away, ETA ~${selectedHospital.etaMins} mins)`,
+        },
+        { headers: { Authorization: `Bearer ${token}` } },
       );
+
+      if (res.data?.dispatch) {
+        setActiveSos(res.data.dispatch);
+      }
     } catch (err) {
-      const localRecord = {
-        ...payload,
-        _id: `sos-local-${Date.now()}`,
-        status: "LOCAL_LOGGED",
-      };
-      setActiveSos(localRecord);
-      localStorage.setItem(sosStorageKey, JSON.stringify(localRecord));
       setDispatchError(
-        "Backend /api/dispatch is unavailable — SOS saved locally for this session. If urgent, call 999 immediately.",
+        err?.response?.data?.message ||
+          "Failed to broadcast emergency SOS. Please call 999 immediately.",
       );
       console.error("SOS Dispatch failed:", err?.response?.data || err.message);
     } finally {
@@ -273,11 +229,29 @@ export default function EmergencyMap() {
     }
   };
 
-  const handleClearSos = () => {
-    setActiveSos(null);
-    setDispatchMsg("");
+  const handleCancelSos = async () => {
+    if (!activeSos?._id || !currentUser) {
+      setActiveSos(null);
+      return;
+    }
+    setResolving(true);
     setDispatchError("");
-    localStorage.removeItem(sosStorageKey);
+
+    try {
+      const token = await currentUser.getIdToken();
+      await axios.patch(
+        `${API_BASE}/dispatch/${activeSos._id}/resolve`,
+        { status: "cancelled" },
+        { headers: { Authorization: `Bearer ${token}` } },
+      );
+      setActiveSos(null);
+    } catch (err) {
+      setDispatchError(
+        err?.response?.data?.message || "Failed to cancel SOS alert.",
+      );
+    } finally {
+      setResolving(false);
+    }
   };
 
   const bboxPad = 0.04;
@@ -327,25 +301,27 @@ export default function EmergencyMap() {
       )}
 
       {activeSos && (
-        <div className="mb-6 p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-bold flex items-center justify-between gap-4">
-          <span>
-            Active SOS: {activeSos.hospitalName || activeSos.hospital} (
-            {activeSos.eta || "Dispatched"}) • Status:{" "}
-            {activeSos.status || "ACTIVE"}
-          </span>
+        <div className="mb-6 p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-bold flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <p className="uppercase tracking-wider text-[10px] text-emerald-700 font-black">
+              Active SOS • {String(activeSos.status || "pending").toUpperCase()}
+              {activeSos.ambulanceUnit
+                ? ` • Unit: ${activeSos.ambulanceUnit}`
+                : ""}
+            </p>
+            <p className="mt-0.5">{activeSos.emergencyNote}</p>
+            <p className="text-[11px] font-semibold text-emerald-700 mt-0.5">
+              ETA: {activeSos.eta || "Awaiting hospital dispatch..."}
+            </p>
+          </div>
           <button
             type="button"
-            onClick={handleClearSos}
-            className="px-3 py-1 rounded-lg bg-white border border-emerald-300 text-emerald-800 hover:bg-emerald-100 text-[11px] font-bold cursor-pointer shrink-0"
+            disabled={resolving}
+            onClick={handleCancelSos}
+            className="px-3 py-1.5 rounded-lg bg-white border border-emerald-300 text-emerald-800 hover:bg-emerald-100 text-[11px] font-bold cursor-pointer shrink-0 disabled:opacity-50"
           >
-            Dismiss
+            {resolving ? "Cancelling..." : "Cancel SOS"}
           </button>
-        </div>
-      )}
-
-      {!activeSos && dispatchMsg && (
-        <div className="mb-6 p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-bold">
-          {dispatchMsg}
         </div>
       )}
 
